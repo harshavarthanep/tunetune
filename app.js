@@ -4757,7 +4757,10 @@ const Focus = {
     if (!p && c.registerPlugin) { try { p = c.registerPlugin('AudioFocus'); } catch (e) { p = null; } }
     return p && typeof p.request === 'function' ? p : null;
   },
-  on() { return S.settings.focusSmart !== false && !this.disabled && !!this.plug(); },
+  // Off in the Android app: the app's own player (Android WebView) already takes audio focus when a song starts —
+  // it pauses for calls and resumes after, and lowers songs for notification sounds. Asking for focus again here
+  // took it away from that player, so Android paused the song the moment it started playing.
+  on() { return false; },
   wire() {
     const P = this.plug(); if (!P || this.wired) return; this.wired = true;
     try { const r = P.addListener('focus', e => this.event(e && e.type)); if (r && r.catch) r.catch(() => { this.wired = false; }); } catch (e) { this.wired = false; }
@@ -5460,7 +5463,7 @@ function renderSettings() {
       sLi({ icon: 'eq', color: '#ff9f0a', label: 'Equalizer', value: IS_IOS ? 'Not on iPhone' : s.eqOn ? eqName() : 'Off', a: 'eq', chev: true }) +
       (!IS_IOS && eqPins().length ? `<div class="pad"><div class="chips eqpins">${eqPins().filter(n => eqFind(n)).map(n => `<button class="chip ${s.eqOn && eqName() === n ? 'on' : ''}" data-a="eqp" data-n="${esc(n)}">${I.pin}${esc(n)}</button>`).join('')}</div></div>` : '') +
       sLi({ icon: 'infinity', color: '#30d158', label: 'Autoplay similar songs', ctl: sSw('autoplay', s.autoplay) }) +
-      (ANDROID_APP ? sLi({ icon: 'phone', color: '#ff9f0a', label: 'Pause for calls & notifications', hint: 'Like Spotify: calls pause the music and it comes back after. Notification sounds lower songs for a moment and briefly pause podcasts. Turn off to keep playing through them.', ctl: sSw('focusSmart', S.settings.focusSmart !== false) }) : '') +
+      (false && ANDROID_APP ? sLi({ icon: 'phone', color: '#ff9f0a', label: 'Pause for calls & notifications', hint: 'Like Spotify: calls pause the music and it comes back after. Notification sounds lower songs for a moment and briefly pause podcasts. Turn off to keep playing through them.', ctl: sSw('focusSmart', S.settings.focusSmart !== false) }) : '') +
       sLi({ icon: 'phone', color: '#30d158', label: 'Resume after calls', hint: 'Music continues by itself when a phone call or alarm ends', ctl: sSw('autoResume', S.settings.autoResume !== false) }) +
       sLi({ icon: 'mic', color: '#bf5af2', label: 'Mix podcasts with songs', hint: 'Off keeps podcasts and songs in separate queues', ctl: sSw('mixPods', !!S.settings.mixPods) }) +
       (IS_CAP || window.ttDesktop ? sRow('Remind me when I’m away', sSeg('remindDays', [[0, 'Off'], [3, '3 days'], [7, '7 days'], [14, '14 days']], Native.remindDays()), 'At most two gentle notifications, then it stays quiet until you listen again') : '') +
