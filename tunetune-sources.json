@@ -132,12 +132,22 @@
       "dailyCap": 3000
     },
     {
+      "name": "Cloudflare 5",
+      "url": "https://tunetune.wild-butterfly-9491.workers.dev/",
+      "dailyCap": 3000
+    },
+    {
+      "name": "Cloudflare 6",
+      "url": "https://tunetune.XXXX.workers.dev",
+      "dailyCap": 3000
+    },
+    {
       "name": "Relay Relay",
       "url": "https://relay-relay.harshavarthan-e.workers.dev/proxy?url={url}",
       "dailyCap": 3000
     },
     {
-      "name": "Cloudflare 5",
+      "name": "Cloudflare 7",
       "url": "https://tunetune.XXXX.workers.dev",
       "dailyCap": 3000
     },
