@@ -494,6 +494,16 @@ const Deezer = {
   chart() { return cached('dz:chart', 6e5, async () => ((await jsonp('https://api.deezer.com/chart/0/tracks?limit=60')).data || []).map(this.map)); },
   async refresh(t) { const d = await jsonp('https://api.deezer.com/track/' + t.sid); return d && d.preview; },
 };
+// stations this device can really play: playlist files (.pls, .m3u…) aren't streams, HLS needs Safari or Android,
+// and iPhone/iPad can't play Ogg or FLAC streams
+const HLS_OK = (() => { try { return !!document.createElement('audio').canPlayType('application/vnd.apple.mpegurl'); } catch (e) { return false; } })();
+function radioPlayable(s) {
+  const u = String(s.url_resolved || s.url || '').toLowerCase().split(/[?#]/)[0];
+  if (/\.(pls|m3u|asx|xspf|wax|ram)$/.test(u)) return false;
+  if ((+s.hls === 1 || /\.m3u8$/.test(u)) && !HLS_OK) return false;
+  if (IS_IOS && /OGG|VORBIS|FLAC/i.test(String(s.codec || ''))) return false;
+  return true;
+}
 const Radio = {
   bases: ['https://de1.api.radio-browser.info', 'https://fi1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://nl1.api.radio-browser.info'], bi: 0,
   async get(path) {
@@ -515,6 +525,7 @@ const Radio = {
       return (j || []).filter(s => {
         const u = s.url_resolved || s.url || '';
         if (!u.startsWith('https://') && !NATIVE && location.protocol === 'https:') return false;
+        if (!radioPlayable(s)) return false;
         const k = (s.name || '').trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true;
       }).map(s => this.map(s));
     });
@@ -2724,6 +2735,7 @@ const UI = {
   lastPos: 0,
   track(t) {
     document.body.classList.toggle('has-track', !!t); if (!t) return;
+    if (t.live) { try { Tuner.follow(t); } catch (e) { } }
     const art = artOf(t), big = artOf(t, true);
     const ma = $('#m-art'); if (ma.getAttribute('src') !== art) { delete ma.dataset.fb; ma.src = art; } ma.classList.toggle('logo', !!t.live);
     $('#m-t').textContent = t.title; $('#m-s').textContent = t.artist;
@@ -5394,7 +5406,7 @@ const Tuner = {
     if (!all) { $('#tn-list').innerHTML = emptyState({ icon: 'radio', t: 'Radio isn’t answering', d: 'Check your connection and try again.' }); $('#tn-name').textContent = 'No signal'; return; }
     this.all = all.map(t => { const f = this.freq(t); return f ? { ...t, band: f.band, f: f.f } : { ...t, band: 'Online', f: null }; });
     if (this.band !== 'Online' && !this.all.some(t => t.band === this.band)) this.band = this.all.some(t => t.band === 'FM') ? 'FM' : this.all.some(t => t.band === 'AM') ? 'AM' : 'Online';
-    $$('.tn-band button').forEach(b => b.classList.toggle('on', b.dataset.b === this.band));
+    $$('.tn-band button').forEach(b => { const n = this.all.filter(t => t.band === b.dataset.b).length; b.classList.toggle('on', b.dataset.b === this.band); b.disabled = !n; b.textContent = `${b.dataset.b} ${n}`; });
     this.paint();
   },
   pos(f) { const c = this.B[this.band]; return (f - c.lo) / c.step * c.px; },
@@ -5406,6 +5418,8 @@ const Tuner = {
       : this.all.filter(t => t.band === b && !seen.has(t.f) && seen.add(t.f)).sort((x, y) => x.f - y.f);   // the most popular station on each frequency
     const n = this.list.length;
     $('#tn-note').textContent = b === 'Online' ? `${plural(n, 'internet station')} in ${name} without an FM or AM frequency` : n ? `${plural(n, b + ' station')} in ${name}. Frequencies come from the station names; every station plays over the internet.` : `No ${b} stations found for ${name} — try Online or another country.`;
+    clearTimeout(this.st); clearTimeout(this.pt);
+    if (b !== 'Online') dial.scrollTo({ left: 0, behavior: 'instant' });   // stops a dial that is still turning from the last band
     $('#tn-dw').hidden = b === 'Online';
     if (b !== 'Online') {
       const steps = Math.round((c.hi - c.lo) / c.step); let h = '';
@@ -5421,7 +5435,7 @@ const Tuner = {
       ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(ev => dial.addEventListener(ev, user, { passive: true }));
     }
     box.innerHTML = n ? rowsHTML(this.list, reg(this.list, { from: `${b === 'Online' ? 'Online' : b} radio · ${name}` })) : '';
-    const cur = Player.cur && this.list.findIndex(t => t.id === Player.cur.id);
+    const cur = Player.cur ? this.list.findIndex(t => t.id === Player.cur.id) : -1;
     this.presets(); this.user = false; this.tune(cur >= 0 ? cur : n ? 0 : -1, false, true);
   },
   read(f, t) {
@@ -5440,7 +5454,7 @@ const Tuner = {
   },
   fav() { const t = this.list[this.idx]; if (!t) return; toggleLike(t); setTimeout(() => { this.presets(); this.read(t.f || 0, t); }, 60); },
   moved() {
-    const dial = $('#tn-dial'); if (!dial) return;
+    const dial = $('#tn-dial'); if (!dial || this.band === 'Online' || !this.B[this.band]) return;
     const f = this.at(dial.scrollLeft), c = this.B[this.band];
     const i = this.near(f), t = i >= 0 && Math.abs(this.list[i].f - f) <= c.snap ? this.list[i] : null;
     this.read(f, t);
@@ -5459,7 +5473,7 @@ const Tuner = {
   tune(i, play, instant) {
     if (i < 0 || !this.list[i]) { this.idx = -1; this.read(this.B[this.band] ? this.B[this.band].lo : 0, null); return; }
     this.idx = i; const t = this.list[i], dial = $('#tn-dial');
-    if (dial && this.band !== 'Online') { this.user = false; dial.scrollTo({ left: this.pos(t.f), behavior: instant ? 'auto' : 'smooth' }); }
+    if (dial && this.band !== 'Online') { this.user = false; dial.scrollTo({ left: this.pos(t.f), behavior: instant ? 'instant' : 'smooth' }); }
     this.read(t.f || 0, t);
     if (play) this.play();
   },
@@ -5467,6 +5481,13 @@ const Tuner = {
   play() { if (this.idx < 0) return; Player.playList(this.list, this.idx, `${this.band === 'Online' ? 'Online' : this.band} radio · ${countryName(this.cc)}`); setTimeout(() => this.ppIcon(), 400); },
   seek(d) { const n = this.list.length; if (!n) return; this.tune(this.idx < 0 ? 0 : (this.idx + d + n) % n, true); },
   toggle() { if (this.playing()) Player.toggle(); else if (this.idx >= 0) this.play(); else this.seek(1); setTimeout(() => this.ppIcon(), 400); },
+  follow(t) {
+    if (!t || !t.live || !$('#tn-name')) return;
+    const i = this.list.findIndex(x => x.id === t.id); if (i < 0 || i === this.idx) { this.ppIcon(); return; }
+    this.idx = i; const d = $('#tn-dial');
+    if (d && this.band !== 'Online') { this.user = false; d.scrollTo({ left: this.pos(t.f), behavior: 'smooth' }); }
+    this.read(this.list[i].f || 0, this.list[i]);
+  },
   ppIcon() { const b = $('#tn-pp'); if (b) { const on = this.playing() && Player.el && !Player.el.paused; b.innerHTML = on ? I.pause : I.play; b.setAttribute('aria-label', on ? 'Pause' : 'Play'); } },
 };
 

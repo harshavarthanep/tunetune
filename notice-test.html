@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tune Tune notification test</title>
+<title>Tune Tune — messages & promotions test</title>
 <style>
   :root { color-scheme: light dark; }
-  body { margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 20px) 18px 40px; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 640px; margin-inline: auto; }
+  body { margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) 18px 40px; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 640px; }
   h1 { font-size: 24px; margin: 0 0 4px; }
   p.sub { margin: 0 0 18px; opacity: .7; }
   .row { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(128,128,128,.25); }
   .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700; color: #fff; background: #999; }
-  .ok .ico { background: #1a9e5c; } .bad .ico { background: #e0364f; } .warn .ico { background: #d98a00; }
+  .ok .ico { background: #1a9e5c; } .bad .ico { background: #e0364f; } .warn .ico { background: #d98a00; } .info .ico { background: #0a84ff; }
   .t { font-weight: 600; }
   .d { opacity: .75; font-size: 14px; word-break: break-word; white-space: pre-line; }
   button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 999px; border: 0; background: #fa2d48; color: #fff; margin: 14px 8px 0 0; cursor: pointer; }
@@ -19,82 +19,77 @@
 </style>
 </head>
 <body>
-<h1>Notification test</h1>
-<p class="sub">Checks every step between Relay Relay and Tune Tune on this device. Take a screenshot of the results.</p>
+<h1>Messages & promotions test</h1>
+<p class="sub">Checks every step between Relay Relay and Tune Tune on this device.</p>
 <div id="out"></div>
-<button id="again">Run again</button><button class="alt" id="reset">Show the newest message again in Tune Tune</button>
+<button id="again">Run again</button><button class="alt" id="reset">Show everything again in Tune Tune</button>
 <script>
 const SERVER = 'https://relay-relay.harshavarthan-e.workers.dev';
-const KEY = 'tunetune.lastNotice';
+const APP = 'tunetune';
 const out = document.getElementById('out');
+const SIGN = { ok: '✓', bad: '✗', warn: '!', info: 'i' };
 function line(state, title, detail) {
   const r = document.createElement('div'); r.className = 'row ' + state;
-  r.innerHTML = `<div class="ico">${state === 'ok' ? '✓' : state === 'bad' ? '✗' : '!'}</div><div><div class="t"></div><div class="d"></div></div>`;
+  r.innerHTML = '<div class="ico"></div><div><div class="t"></div><div class="d"></div></div>';
+  r.querySelector('.ico').textContent = SIGN[state];
   r.querySelector('.t').textContent = title; r.querySelector('.d').textContent = detail || '';
   out.appendChild(r);
 }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+const get = async (u) => { const r = await fetch(u, { cache: 'no-store' }); return { status: r.status, ok: r.ok, body: r.ok ? await r.json().catch(() => null) : null }; };
+const myKeys = () => Object.keys(localStorage).filter(k => k.startsWith('rrn.' + APP + '.'));
 
 async function run() {
   out.innerHTML = '';
-  line('ok', 'This page', location.origin + location.pathname);
-
-  // 1. server reachable
+  // 1. the server
   try {
-    const r = await fetch(SERVER + '/', { cache: 'no-store' });
-    const d = await r.json();
-    line(d.name === 'Relay Relay' ? 'ok' : 'bad', 'Relay Relay server answers', `${SERVER}\nversion ${d.version}, database ${d.db ? 'connected' : 'NOT connected'}`);
-  } catch (e) {
-    line('bad', 'Relay Relay server does not answer', `${SERVER}\n${e.message}\nCheck the address is exactly right, or your network blocks workers.dev.`);
-    return;
-  }
+    const h = await get(SERVER + '/');
+    if (!h.body || h.body.name !== 'Relay Relay') throw new Error('Not a Relay Relay server');
+    line('ok', 'Relay Relay server answers', `${SERVER}\nversion ${h.body.version}, database ${h.body.db ? 'connected' : 'NOT connected'}`);
+  } catch (e) { line('bad', 'Relay Relay server does not answer', `${SERVER}\n${e.message}`); return; }
 
-  // 2. feed reachable from this website (CORS)
-  let feed;
+  // 2. messages
   try {
-    const r = await fetch(SERVER + '/feed/tunetune?since=0', { cache: 'no-store' });
-    feed = await r.json();
-    if (!r.ok) { line('bad', 'Message list gives an error', r.status + ' ' + (feed.error || '')); return; }
-    line('ok', 'Tune Tune is allowed to read messages', 'The server accepts this website.');
-  } catch (e) {
-    line('bad', 'This website is blocked from reading messages', e.message + '\nIn Relay Relay → Settings → "Websites allowed to use this server", put * (or add ' + location.origin + ') and save.');
-    return;
-  }
+    const f = await get(`${SERVER}/feed/${APP}?since=0`);
+    const items = (f.body && f.body.items) || [];
+    if (!items.length) line('info', 'No messages right now', 'That’s fine. Send one from Relay Relay → Engage → Messages with the app set to tunetune.');
+    else { const n = items[0]; line('ok', `${items.length} message(s) on the server`, `Newest ${ago(n.created)} (app “${n.app}”): ${n.title || n.body}`); }
+  } catch (e) { line('bad', 'This website is blocked from reading messages', e.message + '\nIn Relay Relay → Settings, “Websites allowed” should be * or include ' + location.origin); return; }
 
-  // 3. messages exist
-  const items = feed.items || [];
-  if (!items.length) {
-    line('bad', 'No messages for tunetune on the server', 'In Relay Relay → Alerts, App must be exactly tunetune (or all) and "Apps (announcements feed)" must be on. Then send again.');
-  } else {
-    const n = items[0];
-    line('ok', `${items.length} message(s) on the server`, `Newest (#${n.id}, ${ago(n.created)}, app "${n.app}"):\n${n.title || ''}${n.body ? '\n' + n.body : ''}`);
-    if (Date.now() - n.created > 14 * 864e5) line('warn', 'Newest message is older than 14 days', 'Tune Tune skips old messages. Send a new one.');
-  }
-
-  // 4. already seen on this device?
-  const seen = Number(localStorage.getItem(KEY)) || 0;
-  if (items.length && seen >= items[0].id) line('warn', 'This device already marked the newest message as seen', `Seen up to #${seen}. Tap the button below to show it again, or send a new message.`);
-  else line('ok', 'Newest message not seen yet on this device', seen ? `Seen up to #${seen}` : 'Nothing seen yet');
-
-  // 5. is the new app.js live?
+  // 3. promotions
   try {
-    const t = await (await fetch('app.js?check=' + Date.now(), { cache: 'no-store' })).text();
-    const hasBanner = t.includes('rr-notice-css');
-    const m = t.match(/const FEED = '([^']+)'/);
-    if (!hasBanner) line('bad', 'The website still has the OLD app.js', 'Upload the new app.js to the tunetune repo and wait 2 minutes.');
-    else if (!m || !m[1].startsWith(SERVER)) line('bad', 'app.js points to a different server', (m ? m[1] : 'no address found') + '\nIt should start with ' + SERVER);
-    else line('ok', 'The website has the new app.js', m[1]);
-  } catch (e) { line('warn', 'Could not check app.js', e.message); }
+    let p = await get(`${SERVER}/v/${APP}/promos`); let items = p.body && Array.isArray(p.body.items) ? p.body.items : null;
+    if (!items) { const old = await get(`${SERVER}/v/${APP}/promo`); items = old.body && old.body.id ? [old.body] : []; }
+    const now = new Date(), live = items.filter(x => x && x.active !== false && (!x.end || new Date(x.end.length === 10 ? x.end + 'T23:59:59' : x.end) >= now) && (!x.start || new Date(x.start.length === 10 ? x.start + 'T00:00:00' : x.start) <= now));
+    if (!items.length) line('info', 'No promotions saved', 'Add one in Relay Relay → Engage → Promotions (app: tunetune).');
+    else line(live.length ? 'ok' : 'info', `${items.length} promotion(s), ${live.length} live now`, items.map(x => `• ${x.title || x.sponsor || 'Untitled'} — ${x.active === false ? 'off' : live.includes(x) ? 'live' : 'scheduled or ended'}`).join('\n'));
+  } catch (e) { line('warn', 'Could not read promotions', e.message); }
 
-  // 6. old copy kept by the installed app?
-  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-    const cached = await caches.keys().then(async keys => { for (const k of keys) { const c = await caches.open(k); const r = await c.match('app.js') || await c.match('./app.js'); if (r) return (await r.text()).includes('rr-notice-css'); } return null; }).catch(() => null);
-    if (cached === false) line('warn', 'This device still has an old saved copy of Tune Tune', 'Fully close Tune Tune and open it twice. On iPhone: swipe it away from the app switcher, then open it again, twice.');
-    else line('ok', 'Saved offline copy is up to date', '');
-  }
+  // 4. the app files
+  try {
+    const html = await (await fetch('index.html?check=' + Date.now(), { cache: 'no-store' })).text();
+    const tag = html.match(/<script[^>]+relay-notice\.js[^>]*>/);
+    if (!tag) line('bad', 'index.html doesn’t load relay-notice.js', 'Add this line before </body>:\n<script src="relay-notice.js" data-app="tunetune" defer><\/script>');
+    else if (!/data-app="tunetune"/.test(tag[0])) line('bad', 'relay-notice.js has the wrong app name', tag[0] + '\nIt must say data-app="tunetune".');
+    else line('ok', 'index.html loads relay-notice.js', tag[0]);
+    const js = await fetch('relay-notice.js?check=' + Date.now(), { cache: 'no-store' });
+    if (!js.ok) line('bad', 'relay-notice.js is missing', 'Upload relay-notice.js next to index.html.');
+    else { const t = await js.text(); const v = (t.match(/\(v([\d.]+)\)/) || [])[1]; line(v && +v >= 2 ? 'ok' : 'warn', 'relay-notice.js is on the website', v ? 'version ' + v : 'old version — replace it with the latest'); }
+    const app = await (await fetch('app.js?check=' + Date.now(), { cache: 'no-store' })).text();
+    if (/rr-notice-css|Relay Relay announcements/.test(app)) line('warn', 'app.js still has the old message code too', 'Messages could show twice. Use the app.js without it.');
+  } catch (e) { line('warn', 'Could not check the app files', e.message); }
+
+  // 5. this device
+  const seen = myKeys();
+  line('info', seen.length ? 'This device remembers what it already showed' : 'Nothing shown on this device yet',
+    seen.length ? 'Messages show once and promotions follow their “How often” setting. Tap the button below to see everything again.' : 'Open Tune Tune — it checks the server when it opens (then at most once an hour).');
 }
 document.getElementById('again').onclick = run;
-document.getElementById('reset').onclick = () => { localStorage.removeItem(KEY); run(); alert('Done. Open Tune Tune now — the newest message should appear at the top within a few seconds.'); };
+document.getElementById('reset').onclick = () => {
+  myKeys().forEach(k => localStorage.removeItem(k));
+  ['tunetune.lastNotice', 'tunetune.promoSeen'].forEach(k => localStorage.removeItem(k));
+  run(); alert('Done. Open Tune Tune now — messages and live promotions will show again within a second or two.');
+};
 run();
 </script>
 </body>
