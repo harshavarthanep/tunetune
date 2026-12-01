@@ -1800,3 +1800,64 @@ html.still .roll .mq-i,html.still .roll{animation-duration:calc(var(--mqd,10s) *
 .nb-btn.sv-btn.pop .ic,.nb-btn.sv-btn.pop svg{animation:svpop .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes svpop{0%{transform:scale(.55)}60%{transform:scale(1.22)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.nb-btn.sv-btn.pop .ic,.nb-btn.sv-btn.pop svg{animation:none}}
+
+/* ===== Settings search ===== */
+.sf-hide{display:none!important}
+.setbar{position:static}
+.sf-sec{margin:22px var(--pad) 0;font-size:13px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.3px}
+
+/* ===== Arrange tabs ===== */
+.tabsort .lb{gap:4px}
+.tabsort .ts-b{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;color:var(--accent)}
+.tabsort .ts-b:disabled{opacity:.25}
+.tabsort .ts-up{display:grid;transform:rotate(180deg)}
+
+/* ===== Radio tuner ===== */
+.tuner{position:relative;margin:4px var(--pad) 18px;padding:16px 0 14px;border-radius:20px;background:var(--grp);overflow:hidden}
+.tn-top{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:0 14px 6px;flex-wrap:wrap}
+.tn-cc{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;padding:6px 10px;border-radius:999px;background:var(--fill);font-size:14px;font-weight:500}
+.tn-cc .ic{width:18px;height:18px;color:var(--accent)}
+.tn-cc select{-webkit-appearance:none;appearance:none;border:0;background:none;max-width:52vw;text-overflow:ellipsis;cursor:pointer;font-weight:600}
+.tn-band{margin:0;flex:0 0 auto;min-width:190px}
+.tn-read{text-align:center;padding:10px 16px 4px}
+.tn-f{display:flex;align-items:baseline;justify-content:center;gap:6px}
+.tn-f b{font-size:52px;font-weight:700;letter-spacing:-1.5px;line-height:1;font-variant-numeric:tabular-nums}
+.tn-f span{font-size:15px;font-weight:600;color:var(--text2)}
+.tn-name{margin-top:8px;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-sub{font-size:13px;color:var(--text2);min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-dial{position:relative;height:74px;margin-top:12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;cursor:grab;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+.tn-dial::-webkit-scrollbar{display:none}
+.tn-scale{position:relative;height:100%}
+.tn-t{position:absolute;bottom:14px;width:1.5px;height:12px;margin-left:-.75px;border-radius:1px;background:var(--text3)}
+.tn-t.mid{height:18px;background:var(--text2)}
+.tn-t.big{height:26px;background:var(--text)}
+.tn-l{position:absolute;bottom:44px;transform:translateX(-50%);font-size:11px;font-weight:600;color:var(--text2);font-variant-numeric:tabular-nums}
+.tn-m{position:absolute;bottom:0;width:22px;height:12px;margin-left:-11px;display:grid;place-items:center}
+.tn-m::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:.55;transition:transform .2s,opacity .2s}
+.tn-m.on::after{opacity:1;transform:scale(1.5)}
+.tn-dw{position:relative}
+.tn-needle{position:absolute;left:50%;top:8px;bottom:0;width:2.5px;margin-left:-1.25px;border-radius:2px;background:var(--accent);pointer-events:none;box-shadow:0 0 12px color-mix(in srgb,var(--accent) 60%,transparent)}
+.tn-ctl{display:flex;justify-content:center;align-items:center;gap:28px;margin-top:10px}
+.tn-b{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--text)}
+.tn-b .ic{width:26px;height:26px}
+.tn-pp{width:58px;height:58px;background:var(--accent);color:#fff;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 40%,transparent)}
+.tn-pp .ic{width:28px;height:28px}
+.tn-note{margin:12px 16px 0;font-size:12.5px;line-height:1.35;color:var(--text2);text-align:center}
+@media (prefers-reduced-motion:reduce){.tn-m::after{transition:none}}
+
+/* ===== ••• menu categories ===== */
+.sa-cat{margin:2px 16px 6px;font-size:13px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.3px}
+
+/* ===== Radio presets ===== */
+.tn-sp{visibility:hidden}
+.tn-fav{color:var(--text2)}
+.tn-fav.on{color:var(--accent)}
+.tn-fav:disabled{opacity:.3}
+.tn-pre{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:12px 14px 0;-webkit-overflow-scrolling:touch}
+.tn-pre::-webkit-scrollbar{display:none}
+.tn-p{flex:none;white-space:nowrap}
+.tn-p b{margin-right:5px;color:var(--accent)}
+.tn-p.on{background:var(--accent);color:#fff}
+.tn-p.on b{color:#fff}
+.tn-ph{margin:0 auto;font-size:12.5px;color:var(--text2)}
