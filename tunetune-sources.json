@@ -143,7 +143,7 @@
     },
     {
       "name": "Relay Relay",
-      "url": "https://relay-relay.harshavarthan-e.workers.dev/proxy?url={url}",
+      "url": "https://relay-relay.wild-butterfly1-9491.workers.dev/proxy?url={url}",
       "dailyCap": 3000
     },
     {
