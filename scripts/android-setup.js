@@ -11,8 +11,13 @@ const perms = [
   'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK', // Android 14+: required for music to keep playing with the screen off
   'android.permission.WAKE_LOCK',
   'android.permission.POST_NOTIFICATIONS',
+  'android.permission.VIBRATE',   // Party Mode and tap vibration (never asks — Android allows it at install)
+  'android.permission.CAMERA',    // Party Mode torch only: Android asks the first time you tap Torch, never before
 ];
 for (const p of perms) if (!m.includes(`"${p}"`)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
+// the torch is optional: phones and tablets without a camera or flash can still install the app
+for (const f of ['android.hardware.camera', 'android.hardware.camera.flash'])
+  if (!m.includes(`"${f}"`)) m = m.replace('</manifest>', `    <uses-feature android:name="${f}" android:required="false" />\n</manifest>`);
 if (!m.includes('usesCleartextTraffic')) m = m.replace('<application', '<application\n        android:usesCleartextTraffic="true"');
 // Listed as a music app (default music player pickers, headset music key), "Open with Tune Tune" for music files,
 // and tunetune:// links (widget buttons, notifications)
