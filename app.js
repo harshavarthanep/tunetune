@@ -13,25 +13,6 @@ const logoSvg = (cls = '') => `<svg class="tt-logo ${cls}" viewBox="0 0 100 100"
 // ✏️ OPTIONAL — paste your music-server address between the quotes (e.g. 'https://tunetune.yourname.workers.dev')
 // so EVERYONE who opens your website gets clean, ad-free JioSaavn audio with no setup.
 const BUILT_IN_SERVER = '';
-/* ✏️ OWNER SWITCHES — change here, upload app.js, then rebuild the Android and desktop apps
-   RELAYS_ON        true  → public relays are used (the built-in ones and "relays" in tunetune-sources.json)
-                    false → no relay is used or shown. The Android and desktop apps still reach JioSaavn directly.
-   WORKERS_ON       true  → your Cloudflare Workers are used: "backupServers" in tunetune-sources.json,
-                            tunetune-config.json servers and "My server" in Settings
-                    false → no Worker is used or shown anywhere (Settings, Now Playing, the ••• menu)
-                    With both off, songs come from the free JioSaavn servers, YouTube mirrors and Audius.
-                    Neither switch touches relay-notice.js — messages and promotions from Relay Relay keep working.
-   SHOW_SERVER_URLS false → Settings shows only the names of relays and servers (default)
-                    true  → names with their addresses, like before
-   EQ_OFF_ON_CLOSE  true  → the equalizer switches itself off whenever the app is closed and opened again;
-                            people turn it on again inside the equalizer when they want it
-                    false → the equalizer stays on until the person turns it off */
-const RELAYS_ON = true;
-const WORKERS_ON = true;
-const SHOW_SERVER_URLS = false;
-const EQ_OFF_ON_CLOSE = true;
-const named = (name, host) => (SHOW_SERVER_URLS && host ? `${name} (${host})` : name);
-const hostHint = host => (SHOW_SERVER_URLS && host ? host + ' · ' : '');
 // ✏️ Links shown in Settings → More from H24 Creationz
 const PRODUCTS_URL = 'https://harshavarthanep.github.io/products/';
 const GITHUB_URL = 'https://github.com/harshavarthanep';
@@ -42,10 +23,6 @@ const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfo
 const IS_CAP = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 const IS_DESKTOP = !!window.ttDesktop;
 const NATIVE = IS_CAP || IS_DESKTOP;
-// phones only: a computer has no vibration motor or torch, and iPhone browsers can't control them
-const IS_ANDROID = (IS_CAP && !IS_IOS) || /Android/i.test(navigator.userAgent);
-const CAN_TORCH = IS_ANDROID && !IS_DESKTOP && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-const CAN_BUZZ = IS_ANDROID && !IS_DESKTOP && typeof navigator.vibrate === 'function';
 /* Home Server: the desktop app streams clean YouTube Music audio to phones, tablets and browsers */
 const Server = {
   base: '', ok: false, p: null,
@@ -494,16 +471,6 @@ const Deezer = {
   chart() { return cached('dz:chart', 6e5, async () => ((await jsonp('https://api.deezer.com/chart/0/tracks?limit=60')).data || []).map(this.map)); },
   async refresh(t) { const d = await jsonp('https://api.deezer.com/track/' + t.sid); return d && d.preview; },
 };
-// stations this device can really play: playlist files (.pls, .m3u…) aren't streams, HLS needs Safari or Android,
-// and iPhone/iPad can't play Ogg or FLAC streams
-const HLS_OK = (() => { try { return !!document.createElement('audio').canPlayType('application/vnd.apple.mpegurl'); } catch (e) { return false; } })();
-function radioPlayable(s) {
-  const u = String(s.url_resolved || s.url || '').toLowerCase().split(/[?#]/)[0];
-  if (/\.(pls|m3u|asx|xspf|wax|ram)$/.test(u)) return false;
-  if ((+s.hls === 1 || /\.m3u8$/.test(u)) && !HLS_OK) return false;
-  if (IS_IOS && /OGG|VORBIS|FLAC/i.test(String(s.codec || ''))) return false;
-  return true;
-}
 const Radio = {
   bases: ['https://de1.api.radio-browser.info', 'https://fi1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://nl1.api.radio-browser.info'], bi: 0,
   async get(path) {
@@ -517,7 +484,7 @@ const Radio = {
   map(s) {
     const tags = (s.tags || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 2);
     return { id: 'rd:' + s.stationuuid, source: 'radio', sid: s.stationuuid, title: (s.name || 'Radio').trim(), artist: [s.country || s.countrycode, ...tags].filter(Boolean).join(' · ') || 'Live radio',
-      art: s.favicon || '', url: s.url_resolved || s.url, live: true, home: s.homepage, codec: s.codec || '', bitrate: +s.bitrate || 0, tags: s.tags || '' };
+      art: s.favicon || '', url: s.url_resolved || s.url, live: true, home: s.homepage, codec: s.codec || '', bitrate: +s.bitrate || 0 };
   },
   list(path) {
     return cached('rd:' + path, 3e5, async () => {
@@ -525,7 +492,6 @@ const Radio = {
       return (j || []).filter(s => {
         const u = s.url_resolved || s.url || '';
         if (!u.startsWith('https://') && !NATIVE && location.protocol === 'https:') return false;
-        if (!radioPlayable(s)) return false;
         const k = (s.name || '').trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true;
       }).map(s => this.map(s));
     });
@@ -1223,8 +1189,6 @@ const JSA = {
     return j;
   },
   relays(tier = 'free') {
-    if (!RELAYS_ON && (tier === 'free' || tier === 'backup')) return tier === 'free' && NATIVE ? JS_RELAYS.filter(p => p.id === 'direct') : [];   // owner switch: no relays
-    if (!WORKERS_ON && (tier === 'mine' || tier === 'cfg' || tier === 'own')) return [];   // owner switch: no Workers
     if (tier === 'free') return NATIVE ? JS_RELAYS : JS_RELAYS.filter(p => p.id !== 'direct');   // browsers always block direct calls
     if (tier === 'backup') return [...BK.relays, ...CFG.relays.filter(c => !BK.relays.some(b => b.host === hostOf(c.wrap('https://x.y/'))))];
     if (tier === 'mine') return BK.servers.map(s => ({ id: s.id, name: s.name, host: s.host, cap: s.cap, srv: true, wrap: tplWrap(s.url) }));
@@ -1341,12 +1305,12 @@ const JSA = {
 /* ================= source policy: free first, your servers only when switched on, YouTube last ================= */
 const Src = {
   last: { tier: '', relay: '' }, state: { cfg: '', own: '' }, busy: false,
-  on() { return WORKERS_ON && !!S.settings.ownSrc; },
+  on() { return !!S.settings.ownSrc; },
   cfgServer() { return (this.cfgServers()[0] || {}).url || ''; },
   cfgServers() { return !this.on() ? [] : CFG.servers.length ? CFG.servers : BUILT_IN_SERVER ? [{ id: 'config:0', name: 'musicServer', host: hostOf(BUILT_IN_SERVER), url: normServer(BUILT_IN_SERVER) }] : []; },
   backup() { return this.has('backup') ? ['backup'] : []; },
   ownServer() { return this.on() ? (S.settings.proxy || '') : ''; },
-  has(tier) { return tier === 'free' || (tier === 'mine' ? WORKERS_ON && BK.servers.length > 0 : tier === 'backup' ? !!(JSA.relays('backup').length || SvC.list('backup').length) : tier === 'cfg' ? !!this.cfgServer() : tier === 'own' ? !!(this.ownServer() || (this.on() && S.settings.saavn)) : false); },
+  has(tier) { return tier === 'free' || (tier === 'mine' ? BK.servers.length > 0 : tier === 'backup' ? !!(JSA.relays('backup').length || SvC.list('backup').length) : tier === 'cfg' ? !!this.cfgServer() : tier === 'own' ? !!(this.ownServer() || (this.on() && S.settings.saavn)) : false); },
   tiers() { return ['free', 'backup', 'mine', ...this.servers()]; },
   servers() { return this.on() ? ['own', 'cfg'] : []; },
   // true when every free and backup route is known to be down right now (so your servers are asked at once)
@@ -1374,10 +1338,10 @@ const Src = {
     if (!r || !r.tier) return '';
     if (r.tier === 'saved') return 'Link saved with the song — no server asked now';
     if (r.tier === 'yt') return 'YouTube player';
-    if (r.tier === 'mine') { const s = BK.servers.find(x => x.id === r.relay); return s ? `Backup server · ${named(s.name, s.host)}` : 'Backup server'; }
-    if (r.tier === 'cfg') { const s = CFG.servers.find(x => x.id === r.relay) || CFG.servers[0]; return s ? `Your server · ${named(s.name, s.host)}` : 'Your tunetune-config server'; }
-    if (r.tier === 'backup') { if (/^https?:/.test(r.relay)) return `Free JioSaavn server (list) · ${hostOf(r.relay)}`; const b = BK.relays.find(x => x.id === r.relay); return `Free relay (list) · ${b ? (b.name ? named(b.name, b.host) : SHOW_SERVER_URLS ? b.host : 'relay') : String(r.relay).replace(/^backup |^free relay /, '')}`; }
-    if (r.tier === 'own') return r.relay === 'own' ? 'Your own music server' : SHOW_SERVER_URLS ? `Your JioSaavn server · ${hostOf(r.relay)}` : 'Your JioSaavn server';
+    if (r.tier === 'mine') { const s = BK.servers.find(x => x.id === r.relay); return s ? `Backup server · ${s.name} (${s.host})` : 'Backup server'; }
+    if (r.tier === 'cfg') { const s = CFG.servers.find(x => x.id === r.relay) || CFG.servers[0]; return s ? `Your server · ${s.name} (${s.host})` : 'Your tunetune-config server'; }
+    if (r.tier === 'backup') { if (/^https?:/.test(r.relay)) return `Free JioSaavn server (list) · ${hostOf(r.relay)}`; const b = BK.relays.find(x => x.id === r.relay); return `Free relay (list) · ${b ? (b.name ? b.name + ' (' + b.host + ')' : b.host) : String(r.relay).replace(/^backup |^free relay /, '')}`; }
+    if (r.tier === 'own') return r.relay === 'own' ? 'Your own music server' : `Your JioSaavn server · ${hostOf(r.relay)}`;
     if (r.relay === 'direct') return 'JioSaavn direct';
     if (r.relay === 'cdn') return 'Link saved with the song';
     if (/^https?:/.test(r.relay)) return `Free JioSaavn server · ${hostOf(r.relay)}`;
@@ -2007,7 +1971,7 @@ const Player = {
   objUrl: null, ltok: 0, loaded: false, resumeAt: 0, rate: 1, vol: 1, isBlob: false, pendingSeek: 0,
   wantPlay: false, loading: false, srcAt: 0, lastProgress: 0, lastT: -1, resumeTries: 0, avoid: new Set(), attempts: 0, failRun: 0,
   via: '', previewMode: false, prefetched: false, extending: null, badCors: new Set(), waitOnline: false, embedId: '', userPaused: false, xfStarted: false, fading: null, quality: '', norm: 1, lastStatT: null, listened: 0, counted: false, lastPodSave: 0,
-  sleepT: null, sleepAt: 0, sleepEnd: false, sleepSongs: 0,
+  sleepT: null, sleepAt: 0, sleepEnd: false,
   get cur() { return this.queue[this.i] || null; },
 
   init() {
@@ -2085,7 +2049,7 @@ const Player = {
     if (a.currentTime > 45 && !this.preWarmPrev) { this.preWarmPrev = true; const pv = this.queue[this.i - 1]; if (pv && !Offline.has(pv.id) && !isDl(pv.id) && !Pre.busy) Pre.warm(pv); }
     const cf = IS_IOS ? 0 : (+S.settings.crossfade || 0);
     // gapless (when crossfade is off): the next song, already loaded, is started ~90 ms before this one ends
-    if (cf <= 0 && this.sleepEnd !== true && !this.sleepSongs && S.settings.gapless !== false && !IS_IOS && !this.xfStarted && !this.gapT && !this.loading && a === this.plain && !a.paused && isFinite(a.duration) && a.duration > 20 && a.duration - a.currentTime <= 1.5 && a.duration - a.currentTime > 0.1 && this.repeat !== 'one' && t.source !== 'podcast' && !t.live) {
+    if (cf <= 0 && S.settings.gapless !== false && !IS_IOS && !this.xfStarted && !this.gapT && !this.loading && a === this.plain && !a.paused && isFinite(a.duration) && a.duration > 20 && a.duration - a.currentTime <= 1.5 && a.duration - a.currentTime > 0.1 && this.repeat !== 'one' && t.source !== 'podcast' && !t.live) {
       const n = this.queue[this.i + 1];
       if (n && !n.live && n.source !== 'podcast' && this.ready(n)) {
         const left = (a.duration - a.currentTime) / (a.playbackRate || 1), tok = this.ltok;
@@ -2096,11 +2060,11 @@ const Player = {
         }, Math.max(0, left * 1000 - 90));
       }
     }
-    if (cf > 0 && this.sleepEnd !== true && !this.sleepSongs && !this.xfStarted && !this.loading && a === this.plain && !a.paused && isFinite(a.duration) && a.duration > cf * 3 && a.duration - a.currentTime <= cf && this.repeat !== 'one' && t.source !== 'podcast') {
+    if (cf > 0 && !this.xfStarted && !this.loading && a === this.plain && !a.paused && isFinite(a.duration) && a.duration > cf * 3 && a.duration - a.currentTime <= cf && this.repeat !== 'one' && t.source !== 'podcast') {
       const n = this.queue[this.i + 1];
       if (n && !n.live && n.source !== 'podcast' && this.ready(n)) { this.xfStarted = true; this.i++; this.load(true, 0, false, true); }
     }
-    if (S.settings.autoplay && this.sleepEnd !== 'list' && t.source !== 'podcast' && this.repeat === 'off' && this.i >= this.queue.length - 1 && !this.extending && isFinite(a.duration) && a.duration - a.currentTime < 45) this.autoExtend();
+    if (S.settings.autoplay && t.source !== 'podcast' && this.repeat === 'off' && this.i >= this.queue.length - 1 && !this.extending && isFinite(a.duration) && a.duration - a.currentTime < 45) this.autoExtend();
   },
   ready(n) {
     if (Pre.get(n.id) || isDl(n.id) || n.source === 'local' || n.source === 'audius' || (n.source === 'saavn' && (n.su || n.enc))) return true;
@@ -2595,8 +2559,7 @@ const Player = {
     UI.modes(); qRefresh(); toast(this.repeat === 'off' ? 'Repeat off' : this.repeat === 'all' ? 'Repeat all' : 'Repeat this song');
   },
   ended() {
-    if (this.sleepEnd === true || (this.sleepEnd === 'list' && this.i >= this.queue.length - 1)) { this.sleepEnd = false; this.wantPlay = false; UI.state(); UI.timerBtn(); toast('Sleep timer — paused'); return; }
-    if (this.sleepSongs > 0 && !(this.cur && this.cur.live)) { this.sleepSongs--; UI.timerBtn(); if (!this.sleepSongs) { this.wantPlay = false; UI.state(); toast('Sleep timer — paused'); return; } }
+    if (this.sleepEnd) { this.sleepEnd = false; this.wantPlay = false; UI.state(); UI.timerBtn(); toast('Sleep timer — paused'); return; }
     if (this.repeat === 'one') { this.el.currentTime = 0; this.play(); return; }
     const t = this.cur;
     if (t && t.source === 'podcast' && t.podId && this.i >= this.queue.length - 1 && this.repeat === 'off') {   // the show's next episode, even if it wasn't loaded yet
@@ -2633,10 +2596,8 @@ const Player = {
   applyVol() { const d = this.duckMul == null ? 1 : this.duckMul, v = clamp(this.vol * (this.norm || 1) * d, 0, 1); if (this.fading) { this.fading.target = v; } else { this.plain.volume = v; } if (this.fx) this.fx.volume = v; Embed.volume = clamp(this.vol * d, 0, 1); },
   setRate(r) { this.rate = r; if (this.cur && !this.cur.live) this.el.playbackRate = r; toast(`Speed ${r}×`); },
   sleep(min) {
-    clearTimeout(this.sleepT); this.sleepT = null; this.sleepEnd = false; this.sleepAt = 0; this.sleepSongs = 0;
-    if (typeof min === 'string' && /^s\d+$/.test(min)) { this.sleepSongs = +min.slice(1); toast(`Will pause after ${plural(this.sleepSongs, 'song')}`); UI.timerBtn(); return; }
+    clearTimeout(this.sleepT); this.sleepT = null; this.sleepEnd = false; this.sleepAt = 0;
     if (min === 'end') { this.sleepEnd = true; toast('Will pause when the current one ends'); }
-    else if (min === 'list') { this.sleepEnd = 'list'; toast('Will pause when the playlist ends'); }
     else if (min > 0) { this.sleepAt = Date.now() + min * 60000; this.sleepT = setTimeout(() => this.fadeOut(), min * 60000); toast(`Sleep timer set for ${min} min`); }
     else toast('Sleep timer off');
     UI.timerBtn();
@@ -2735,7 +2696,6 @@ const UI = {
   lastPos: 0,
   track(t) {
     document.body.classList.toggle('has-track', !!t); if (!t) return;
-    if (t.live) { try { Tuner.follow(t); } catch (e) { } }
     const art = artOf(t), big = artOf(t, true);
     const ma = $('#m-art'); if (ma.getAttribute('src') !== art) { delete ma.dataset.fb; ma.src = art; } ma.classList.toggle('logo', !!t.live);
     $('#m-t').textContent = t.title; $('#m-s').textContent = t.artist;
@@ -2795,11 +2755,11 @@ const UI = {
     if (NativeMS && Player.cur) { const st = playing || busy ? 'playing' : 'paused'; if (st !== this.lastNative) { this.lastNative = st; nms('setPlaybackState', { playbackState: st }); } }
     $('#np').classList.toggle('pod', !!(Player.cur && Player.cur.source === 'podcast'));
     const qb = $('#np-qb'); if (qb) { const h = Player.cur ? badgeHTML(Player.cur) : ''; if (qb.dataset.h !== h) { qb.dataset.h = h; qb.innerHTML = h; const x = qInfo(Player.cur); qb.className = 'qbadge t-' + x.tier; this.fitChips(); } }
-    const sp = $('#np-slp'); if (sp) { const on = !!(Player.sleepAt || Player.sleepEnd || Player.sleepSongs); if (sp.classList.contains('on') !== on) { sp.classList.toggle('on', on); UI.fitChips(); } if (on) { const left = Player.sleepSongs ? plural(Player.sleepSongs, 'song') : Player.sleepEnd ? (Player.sleepEnd === 'list' ? 'List end' : 'At end') : fmt(Math.max(0, (Player.sleepAt - Date.now()) / 1000)); const lb = sp.querySelector('span'); if (lb.textContent !== left) lb.textContent = left; } }
+    const sp = $('#np-slp'); if (sp) { const on = !!(Player.sleepAt || Player.sleepEnd); if (sp.classList.contains('on') !== on) { sp.classList.toggle('on', on); UI.fitChips(); } if (on) { const left = Player.sleepEnd ? 'At end' : fmt(Math.max(0, (Player.sleepAt - Date.now()) / 1000)); const lb = sp.querySelector('span'); if (lb.textContent !== left) lb.textContent = left; } }
     const et = $('#np-eqt'); if (et) { const on = S.settings.eqOn && !IS_IOS && Player.cur && !Player.cur.live; const txt = on ? eqName() : ''; if (et.dataset.t !== txt + (Player.el === Player.fx)) { et.dataset.t = txt + (Player.el === Player.fx); et.innerHTML = on ? `${I.eq}<span>${esc(txt)}</span>` : ''; et.classList.toggle('na', on && Player.el !== Player.fx); et.title = on && Player.el !== Player.fx ? 'Equalizer isn’t available for this one' : 'Equalizer: ' + txt; this.fitChips(); } }
     const aq = $('#aqbox'); if (aq) { const k = (Player.cur && Player.cur.id) + '|' + Player.quality + '|' + Player.via + '|' + S.settings.eqOn + '|' + Src.on() + '|' + Src.describe(Player.srcPath); if (aq.dataset.k !== k) { aq.dataset.k = k; setHTML(aq, aqInner()); } }
   },
-  slp() { const sp = document.getElementById('np-slp'); if (!sp) return; const on = !!(Player.sleepAt || Player.sleepEnd || Player.sleepSongs); if (sp.classList.contains('on') !== on) { sp.classList.toggle('on', on); UI.fitChips(); } const b = document.getElementById('np-btimer'); if (b) b.classList.toggle('on', on); if (on) { const left = Player.sleepSongs ? plural(Player.sleepSongs, 'song') : Player.sleepEnd ? (Player.sleepEnd === 'list' ? 'List end' : 'At end') : fmt(Math.max(0, (Player.sleepAt - Date.now()) / 1000)); const lb = sp.querySelector('span'); if (lb && lb.textContent !== left) lb.textContent = left; } },
+  slp() { const sp = document.getElementById('np-slp'); if (!sp) return; const on = !!(Player.sleepAt || Player.sleepEnd); if (sp.classList.contains('on') !== on) { sp.classList.toggle('on', on); UI.fitChips(); } const b = document.getElementById('np-btimer'); if (b) b.classList.toggle('on', on); if (on) { const left = Player.sleepEnd ? 'At end' : fmt(Math.max(0, (Player.sleepAt - Date.now()) / 1000)); const lb = sp.querySelector('span'); if (lb && lb.textContent !== left) lb.textContent = left; } },
   time() {
     this.slp();
     const a = Player.el, t = Player.cur; if (!t) return;
@@ -2865,7 +2825,7 @@ const UI = {
     const q = $('#np-dlq'); if (q) { q.classList.toggle('on', !!on); q.classList.toggle('auto', !!auto); const sp = q.querySelector('span'); if (sp) sp.textContent = auto ? 'Offline' : 'Downloaded'; }
     this.fitChips();
   },
-  timerBtn() { $('#np-btimer').classList.toggle('on', !!(Player.sleepAt || Player.sleepEnd || Player.sleepSongs)); this.drive(); this.fitChips(); },
+  timerBtn() { $('#np-btimer').classList.toggle('on', !!(Player.sleepAt || Player.sleepEnd)); this.drive(); this.fitChips(); },
   // the chip row under the progress bar: when it runs out of room, labels give way to icons (times never get pushed out)
   karaoke() {
     const t = Player.cur, ok = !!t && !t.live && !['podcast', 'radio'].includes(t.source), on = ok && !!S.settings.karaoke;
@@ -2894,7 +2854,7 @@ const UI = {
     $('#dv-back').innerHTML = skipIcon(skipSecs(-1), true); $('#dv-fwd').innerHTML = skipIcon(skipSecs(1), false);
     $('#dv-like').innerHTML = isLiked(t.id) ? I.heartFill : I.heart;
     $('#dv-shuf').classList.toggle('on', Player.shuffle); $('#dv-rep').classList.toggle('on', Player.repeat !== 'off'); $('#dv-rep').innerHTML = Player.repeat === 'one' ? I.repeat1 : I.repeat;
-    $('#dv-sleep').classList.toggle('on', !!(Player.sleepAt || Player.sleepEnd || Player.sleepSongs));
+    $('#dv-sleep').classList.toggle('on', !!(Player.sleepAt || Player.sleepEnd));
     const n = Player.queue[Player.i + 1]; $('#dv-up').textContent = n ? `Up next · ${n.title} — ${n.artist}` : S.settings.autoplay && !t.live ? 'Up next · Autoplay will pick similar songs' : '';
     $('#drive').classList.toggle('live', !!t.live);
     this.karaoke();
@@ -2932,7 +2892,7 @@ const Party = {
         <div class="p-t" id="p-t"></div><div class="p-a" id="p-a"></div></div>
       <div class="p-ctl"><button data-a="prev" aria-label="Previous">${I.prev}</button><button class="big" data-a="toggle" id="p-pp" aria-label="Play or pause">${I.pause}</button><button data-a="next" aria-label="Next">${I.next}</button></div>
       <div class="p-styles">${PARTY_STYLES.map(([k, l]) => `<button class="pchip ${st.partyStyle === k ? 'on' : ''}" data-a="pstyle" data-s="${k}">${l}</button>`).join('')}</div>
-      <div class="p-opts">${CAN_TORCH ? `<button class="popt" data-a="ptorch" id="p-torch">${I.torch}Torch</button>` : ''}${CAN_BUZZ ? `<button class="popt ${S.settings.partyBuzz ? 'on' : ''}" data-a="pbuzz" id="p-buzz">${I.pulse}Vibrate</button>` : ''}</div>`;
+      <div class="p-opts">${!IS_IOS && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !IS_DESKTOP ? `<button class="popt" data-a="ptorch" id="p-torch">${I.torch}Torch</button>` : ''}${navigator.vibrate ? `<button class="popt ${S.settings.partyBuzz ? 'on' : ''}" data-a="pbuzz" id="p-buzz">${I.pulse}Vibrate</button>` : ''}</div>`;
     document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('on'));
     this.ui(); this.size(); addEventListener('resize', this.onResize = () => this.size());
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { this.lock = l; }).catch(() => { }); } catch (e) { }
@@ -3060,17 +3020,7 @@ const Party = {
 const CAN_AIRPLAY = !!window.WebKitPlaybackTargetAvailabilityEvent;
 const CAN_CAST = !CAN_AIRPLAY && typeof HTMLMediaElement !== 'undefined' && 'remote' in HTMLMediaElement.prototype && !IS_DESKTOP;
 // Home · Songs · Search (in the centre) · Podcasts · Library — browsing (the old Explore tab) lives under the search bar, like Spotify and Apple Music
-const TAB_DEF = { home: ['Home', 'home'], songs: ['Songs', 'music'], search: ['Search', 'search'], podcasts: ['Podcasts', 'mic'], radio: ['Radio', 'radio'], library: ['Library', 'library'] };
-const TAB_ORDER = ['home', 'songs', 'search', 'podcasts', 'radio', 'library'];   // Radio sits before Library when it's switched on
-const tabOn = k => (k !== 'songs' || S.settings.tabSongs !== false) && (k !== 'radio' || !!S.settings.tabRadio);
-// your order from Settings → Arrange tabs; a tab it doesn't list yet goes back to its usual place
-function tabOrder() {
-  const mine = (Array.isArray(S.settings.tabOrder) ? S.settings.tabOrder : []).filter((k, i, a) => TAB_ORDER.includes(k) && a.indexOf(k) === i);
-  const out = mine.slice();
-  TAB_ORDER.forEach((k, i) => { if (out.includes(k)) return; const after = TAB_ORDER.slice(i + 1).find(x => out.includes(x)); out.splice(after ? out.indexOf(after) : out.length, 0, k); });
-  return out;
-}
-const TABS = tabOrder().filter(tabOn).map(k => [k, ...TAB_DEF[k]]);
+const TABS = [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['search', 'Search', 'search'], ['podcasts', 'Podcasts', 'mic'], ['library', 'Library', 'library']].filter(([k]) => k !== 'songs' || S.settings.tabSongs !== false);
 function splash() {
   if (!S.settings.motion || S.settings.splash === false || document.getElementById('splash')) return;
   const d = document.createElement('div'); d.id = 'splash';
@@ -3095,7 +3045,7 @@ function buildShell() {
       <div class="np-from"><span>Playing from</span><b id="np-from"></b></div>
       <button class="np-ib" data-a="npmore" aria-label="More options">${I.more}</button></div>
     <div class="np-stage">
-      <div class="np-art" id="np-deck"><img class="dk dk-prev" id="dk-prev" alt="Previous" data-a="deckprev"><img id="np-img" alt=""><img class="dk dk-next" id="dk-next" alt="Next" data-a="decknext"><div class="burst" aria-hidden="true">${I.heartFill}</div><div id="ytbox"><div id="ytp"></div></div><button class="art-info" id="np-info" data-a="npinfo" aria-label="Song info">${I.info}</button><div class="yt-bar">${WORKERS_ON ? '<button class="own-pill" id="own-pill" data-a="ownsrc" aria-pressed="false" aria-label="My server"><span class="osw"><i></i></span><span class="own-l">My server</span></button>' : ''}<button class="yt-pill" id="yt-pill" data-a="ytfull">${I.expand}<span>Show video</span></button></div><p class="np-tap">Tap the video to start playing</p></div>
+      <div class="np-art" id="np-deck"><img class="dk dk-prev" id="dk-prev" alt="Previous" data-a="deckprev"><img id="np-img" alt=""><img class="dk dk-next" id="dk-next" alt="Next" data-a="decknext"><div class="burst" aria-hidden="true">${I.heartFill}</div><div id="ytbox"><div id="ytp"></div></div><button class="art-info" id="np-info" data-a="npinfo" aria-label="Song info">${I.info}</button><div class="yt-bar"><button class="own-pill" id="own-pill" data-a="ownsrc" aria-pressed="false" aria-label="My server"><span class="osw"><i></i></span><span class="own-l">My server</span></button><button class="yt-pill" id="yt-pill" data-a="ytfull">${I.expand}<span>Show video</span></button></div><p class="np-tap">Tap the video to start playing</p></div>
       <div class="ly-bar" id="ly-tools"></div><div class="np-panel" id="np-lyr"></div>
       <div class="np-panel" id="np-q"></div>
     </div>
@@ -3120,7 +3070,7 @@ function buildShell() {
       <button class="np-ib" id="np-bq" data-a="panel" data-p="q" aria-label="Queue">${I.queue}</button></div>
   </div>`;
 }
-const showEq = () => S.settings.btnEq !== undefined && S.settings.btnEq !== null ? !!S.settings.btnEq : false;   // hidden by default on every device — Settings → Player → Equalizer button shows it
+const showEq = () => S.settings.btnEq !== undefined && S.settings.btnEq !== null ? !!S.settings.btnEq : !IS_IOS;   // hidden by default only where it can't work
 function npButtons() {
   const np = $('#np'); if (!np) return; const s = S.settings;
   np.classList.toggle('no-party', s.btnParty === false);
@@ -3349,19 +3299,8 @@ function closeSheet() {
   setTimeout(() => { if (!sheetOpen) s.innerHTML = ''; }, 420);
   if (needName && !String(S.settings.name || '').trim()) setTimeout(() => { if (!sheetOpen && !String(S.settings.name || '').trim()) nameSheet(true); }, 450);
 }
-function actionSheet({ head = '', acts = [], cancel = 'Cancel', group = false }) {
-  let list = acts.filter(Boolean);
-  if (group) {   // long menus: everyday actions first, the rest inside categories (a category with one item shows it directly)
-    const top = [], cats = new Map(), all = list;
-    list.forEach(a => { if (a.cat) { if (!cats.has(a.cat)) cats.set(a.cat, []); cats.get(a.cat).push(a); } else top.push(a); });
-    const back = () => actionSheet({ head, acts: all, cancel, group: true });
-    for (const [name, items] of cats) {
-      if (items.length === 1) top.push(items[0]);
-      else top.push({ label: name, icon: 'chevR', fn: () => actionSheet({ head: head + `<div class="sa-cat">${esc(name)}</div>`, acts: [{ label: 'Back', icon: 'chevL', fn: back }, ...items], cancel }) });
-    }
-    list = top;
-  }
-  sheetActs = list;
+function actionSheet({ head = '', acts = [], cancel = 'Cancel' }) {
+  sheetActs = acts.filter(Boolean);
   openSheet(`<div class="sg">${head}${sheetActs.map((a, i) => `<button class="sa ${a.danger ? 'danger' : ''}" data-a="sa" data-i="${i}"><span>${esc(a.label)}</span>${a.icon ? I[a.icon] : ''}</button>`).join('')}</div>
     <button class="scancel" data-a="sclose">${esc(cancel)}</button>`);
 }
@@ -3378,15 +3317,11 @@ function ask(title, placeholder, value = '', ok = 'Save') {
 }
 function confirmSheet(title, msg, label, fn) { actionSheet({ head: textHead(title, msg), acts: [{ label, danger: true, fn }] }); }
 const canDownload = t => ['audius', 'yt', 'deezer', 'podcast', 'saavn'].includes(t.source);
-const MENU_CATS = [[/^Go to /, 'Go to'], [/Speed|Party Mode|Driving Mode|Karaoke|Equalizer|^AirPlay$|^Cast$|My server|Quality Badge|Audio Quality|Next episodes/, 'Player & sound'],
-  [/Song Info|Copy Lyrics|Copy Song/, 'Info & copy'], [/YouTube Music|Spotify|Station Website/, 'Open in other apps'],
-  [/^Remove|Move to Top|Save to Device|^Mark as|Hide songs|Don’t Recommend/, 'Manage']];
-const menuCats = acts => acts.map(a => { if (!a || /^heart/.test(a.icon || '')) return a; const c = MENU_CATS.find(([re]) => re.test(a.label)); return c ? { ...a, cat: c[1] } : a; });
 function trackMenu(t, meta = {}) {
   const liked = isLiked(t.id), dl = isDl(t.id), q = enc(`${t.title} ${t.artist}`);
   actionSheet({
-    head: trackHead(t), group: true,
-    acts: menuCats([
+    head: trackHead(t),
+    acts: [
       !meta.np && { label: 'Play Next', icon: 'playNext', fn: () => Player.playNext(t) },
       !meta.np && { label: 'Add to Queue', icon: 'queue', fn: () => Player.enqueue(t) },
       !t.live && t.source !== 'local' && t.source !== 'podcast' && { label: 'Start Radio', icon: 'infinity', fn: () => startRadio(t) },
@@ -3420,7 +3355,7 @@ function trackMenu(t, meta = {}) {
       meta.np && !t.live && !['podcast', 'radio'].includes(t.source) && { label: S.settings.karaoke ? 'Karaoke: On — turn off' : 'Karaoke (sing along)', icon: 'mic', fn: karaokeToggle },
       meta.np && !showEq() && { label: 'Equalizer', icon: 'eq', fn: openEQ },
       meta.np && S.settings.btnCast === false && (CAN_AIRPLAY || CAN_CAST) && { label: CAN_AIRPLAY ? 'AirPlay' : 'Cast', icon: CAN_AIRPLAY ? 'airplay' : 'cast', fn: () => Actions.cast() },
-      WORKERS_ON && meta.np && !t.live && !['local', 'podcast', 'audius'].includes(t.source) && { label: Src.on() ? 'My server: On — turn off' : 'My server: Off — use it before YouTube', icon: 'server', fn: () => Src.set(!Src.on()) },
+      meta.np && !t.live && !['local', 'podcast', 'audius'].includes(t.source) && { label: Src.on() ? 'My server: On — turn off' : 'My server: Off — use it before YouTube', icon: 'server', fn: () => Src.set(!Src.on()) },
       meta.np && { label: S.settings.badge ? 'Hide Quality Badge' : 'Show Quality Badge', icon: 'eye', fn: () => { S.settings.badge = !S.settings.badge; save(); applyTheme(); toast(S.settings.badge ? 'Quality badge shown' : 'Quality badge hidden'); } },
       { label: 'Copy Song & Artist', icon: 'copy', fn: () => copyText(`${t.title} — ${t.artist}`, 'Copied') },
       !t.live && !['local', 'podcast'].includes(t.source) && { label: 'Don’t Recommend This', icon: 'ban', fn: () => blockTrack(t) },
@@ -3428,7 +3363,7 @@ function trackMenu(t, meta = {}) {
       !t.live && !['local', 'podcast'].includes(t.source) && { label: 'Find on Spotify', icon: 'ext', fn: () => window.open('https://open.spotify.com/search/' + q, '_blank', 'noopener') },
       t.live && t.home && { label: 'Station Website', icon: 'ext', fn: () => window.open(t.home, '_blank', 'noopener') },
       { label: 'Share', icon: 'share', fn: () => share(t) },
-    ]),
+    ],
   });
 }
 function askYouTube(t) {
@@ -3652,12 +3587,10 @@ function pickPlaylist(t) {
 function sleepMenu() {
   const rem = Player.sleepAt ? Math.ceil((Player.sleepAt - Date.now()) / 60000) : 0;
   actionSheet({
-    head: textHead('Sleep Timer', Player.sleepSongs ? `Pausing after ${plural(Player.sleepSongs, 'more song')}` : Player.sleepEnd === 'list' ? 'Pausing when the playlist ends' : Player.sleepEnd ? 'Pausing when the current one ends' : rem ? `${rem} min left` : 'Fades out and pauses'),
+    head: textHead('Sleep Timer', Player.sleepEnd ? 'Pausing when the current one ends' : rem ? `${rem} min left` : 'Fades out and pauses'),
     acts: [...[5, 15, 30, 45, 60, 90].map(m => ({ label: `${m} minutes`, fn: () => Player.sleep(m) })),
       !(Player.cur && Player.cur.live) && { label: 'When the Current One Ends', fn: () => Player.sleep('end') },
-      !(Player.cur && Player.cur.live) && Player.queue.length > Player.i + 1 && { label: 'When the Playlist Ends', fn: () => Player.sleep('list') },
-      ...(Player.cur && Player.cur.live ? [] : [2, 3, 5, 10].map(n => ({ label: `After ${n} Songs`, fn: () => Player.sleep('s' + n) }))),
-      (Player.sleepAt || Player.sleepEnd || Player.sleepSongs) && { label: 'Turn Off Timer', danger: true, fn: () => Player.sleep(0) }],
+      (Player.sleepAt || Player.sleepEnd) && { label: 'Turn Off Timer', danger: true, fn: () => Player.sleep(0) }],
   });
 }
 function speedMenu() {
@@ -4323,7 +4256,7 @@ async function testSources() {
     .then(j => { const ok = j && j.data != null; ok ? Health.ok('s:' + b.base) : Health.fail('s:' + b.base); return `${ok ? '✓' : '✗'} ${hostOf(b.base)}`; }, () => { Health.fail('s:' + b.base); return `✗ ${hostOf(b.base)}`; })));
   const okN = each.filter(x => x[0] === '✓').length + svEach.filter(x => x[0] === '✓').length;
   lines.push(`${okN} of ${each.length + svEach.length} free routes answered from this device`);
-  if (RELAYS_ON || NATIVE) try { const r = await JSA.songs('ilaiyaraaja', 'free'); step(true, 'JioSaavn relays', `${r.length} songs via ${Src.describe(Src.last)}`); } catch (e) { step(false, 'JioSaavn relays', String(e.message || e).slice(0, 40)); }
+  try { const r = await JSA.songs('ilaiyaraaja', 'free'); step(true, 'JioSaavn relays', `${r.length} songs via ${Src.describe(Src.last)}`); } catch (e) { step(false, 'JioSaavn relays', String(e.message || e).slice(0, 40)); }
   try { const r = await SvC.songs('ilaiyaraaja', 'free'); step(true, 'Free JioSaavn servers', `${r.length} songs via ${hostOf(SvC.best)}`); } catch (e) { step(false, 'Free JioSaavn servers', 'not answering'); }
   let tr = null;
   try { mem.delete('yy:top hits ' + YEAR); const r = await YT.ytSongs('top hits ' + YEAR); tr = r[0]; step(true, 'YouTube Music search', `${r.length} songs`); } catch (e) { step(false, 'YouTube Music search', 'mirrors busy'); }
@@ -4333,13 +4266,12 @@ async function testSources() {
   }
   try { mem.delete('au:tr:week'); const a = await Audius.trending(); step(!!a.length, 'Audius', a.length ? 'working' : 'empty'); } catch (e) { step(false, 'Audius', 'not answering'); }
   try { const r = await Radio.top(); step(!!r.length, 'Live radio', r.length ? 'working' : 'empty'); } catch (e) { step(false, 'Live radio', 'not answering'); }
-  if (WORKERS_ON) {
   lines.push('', 'BACKUP SERVERS (tunetune-sources.json — only after every free source failed)');
   if (!BK.servers.length) lines.push('– none listed yet');
   { const u = 'https://www.jiosaavn.com/api.php?' + new URLSearchParams({ __call: 'autocomplete.get', query: 'hits', _format: 'json', _marker: '0', api_version: '4', ctx: 'web6dot0' });
     for (const p of JSA.relays('mine')) {
-      try { await JSA.attempt(p, u); step(true, named(p.name, p.host), `working · ${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today`); }
-      catch (e) { JSA.markBad(p, e); step(false, named(p.name, p.host), e.limit ? 'reached its daily limit' : 'not answering'); }
+      try { await JSA.attempt(p, u); step(true, `${p.name} (${p.host})`, `working · ${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today`); }
+      catch (e) { JSA.markBad(p, e); step(false, `${p.name} (${p.host})`, e.limit ? 'reached its daily limit' : 'not answering'); }
     } }
   lines.push('', `YOUR SERVERS (${Src.on() ? 'on — used after free sources and backup servers' : 'off'})`);
   if (Src.on()) {
@@ -4349,7 +4281,7 @@ async function testSources() {
       if (tier === 'cfg') {   // each musicServer on its own line
         const u = 'https://www.jiosaavn.com/api.php?' + new URLSearchParams({ __call: 'autocomplete.get', query: 'hits', _format: 'json', _marker: '0', api_version: '4', ctx: 'web6dot0' });
         let any = false;
-        for (const p of JSA.relays('cfg')) { try { await JSA.attempt(p, u); JSA.markOk(p); any = true; step(true, named(p.name, p.host), `working · used ${Src.usedToday('cfg')}× today`); } catch (e) { JSA.markBad(p); step(false, named(p.name, p.host), 'not answering'); } }
+        for (const p of JSA.relays('cfg')) { try { await JSA.attempt(p, u); JSA.markOk(p); any = true; step(true, `${p.name} (${p.host})`, `working · used ${Src.usedToday('cfg')}× today`); } catch (e) { JSA.markBad(p); step(false, `${p.name} (${p.host})`, 'not answering'); } }
         Src.state.cfg = any ? 'ok' : 'down'; continue;
       }
       try { JSA.fails.delete(tier === 'cfg' ? 'config' : 'own'); if (tier === 'own' && !Src.ownServer()) await SvC.songs('hits', 'own'); else await JSA.call({ __call: 'autocomplete.get', query: 'hits' }, tier); Src.state[tier] = 'ok'; step(true, label, 'working'); }
@@ -4357,7 +4289,6 @@ async function testSources() {
     }
     UI.ownPill();
   } else lines.push('Switch on “My server” to try them before YouTube');
-  }
   lines.push('', 'LAST RESORT');
   if (S.settings.ytPlayer || S.settings.engine === 'player') { try { await Embed.ensure(); step(true, 'YouTube player', 'ready'); } catch (e) { step(false, 'YouTube player', 'blocked on this network'); } }
   else lines.push('– YouTube player — turned off in Advanced');
@@ -4380,7 +4311,7 @@ function applyTheme() {
 }
 
 /* ================= navigation ================= */
-const nav = { tab: 'home', stacks: { home: [{ v: 'home' }], search: [{ v: 'search' }], songs: [{ v: 'songs' }], podcasts: [{ v: 'podcasts' }], radio: [{ v: 'radio' }], library: [{ v: 'library' }] } };
+const nav = { tab: 'home', stacks: { home: [{ v: 'home' }], search: [{ v: 'search' }], songs: [{ v: 'songs' }], podcasts: [{ v: 'podcasts' }], library: [{ v: 'library' }] } };
 const cv = () => { const s = nav.stacks[nav.tab]; return s[s.length - 1]; };
 let renderTok = 0;
 function render() {
@@ -5342,9 +5273,9 @@ async function runSearch(e) {
 }
 
 /* radio */
-const RSEG = [['tuner', 'Tuner'], ['top', 'Top'], ['near', 'Near You'], ['genres', 'Genres'], ['fav', 'Saved']];
+const RSEG = [['top', 'Top'], ['near', 'Near You'], ['genres', 'Genres'], ['fav', 'Saved']];
 function renderRadio(e, tok) {
-  e.seg = e.seg || 'tuner';
+  e.seg = e.seg || 'top';
   setTimeout(() => loadRadio(e, tok));
   return header('Radio') + `<p class="greet">Live stations from every corner of the world.</p>
     <div class="seg" id="rseg">${RSEG.map(([k, l]) => `<button data-a="rseg" data-s="${k}" class="${e.seg === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="rres"></div>`;
@@ -5352,7 +5283,6 @@ function renderRadio(e, tok) {
 function loadRadio(e, tok) {
   const box = $('#rres'); if (!box) return;
   const s = e.seg; const my = e.rt = (e.rt || 0) + 1;
-  if (s === 'tuner') return Tuner.render(box);
   if (s === 'genres') { box.innerHTML = `<div class="tiles">${rtags().map(([g, l], i) => tile(l, `data-a="rtag" data-g="${g}" data-title="${esc(l)}"`, (i * 37 + 200) % 360)).join('')}</div>`; return; }
   if (s === 'fav') { const l = S.liked.filter(t => t.live); box.innerHTML = l.length ? rowsHTML(l, reg(l, { from: 'Saved stations' })) : emptyState(KINDS.stations.empty); return; }
   box.innerHTML = skRows(8);
@@ -5363,133 +5293,6 @@ function loadRadio(e, tok) {
     return (s === 'near' ? `<div class="sub-h">${esc(countryName(cc))}</div>` : '') + (l.length ? rowsHTML(l, reg(l, { from })) : emptyState({ icon: 'radio', t: 'No stations found', d: 'Pick another region in Settings.' }));
   });
 }
-
-/* ================= Radio tuner — turn an FM / AM dial through real stations of any country ================= */
-const Tuner = {
-  band: 'FM', all: [], list: [], idx: -1, cc: '', user: false, st: 0, pt: 0, seq: 0,
-  B: { FM: { lo: 87.5, hi: 108, step: 0.1, px: 14, unit: 'MHz', major: 1, fix: 1, snap: 0.35 }, AM: { lo: 530, hi: 1700, step: 10, px: 12, unit: 'kHz', major: 100, fix: 0, snap: 25 } },
-  cc0() { return S.settings.radioCC || detectCC(); },
-  // the frequency written in a station's name or tags, like “Radio City 91.1 FM” or “Talk 1080 AM”
-  freq(t) {
-    const s = ` ${t.title || ''} ${t.tags || ''} `;
-    let m = s.match(/(?:^|[^\d.,])((?:8[7-9]|9\d|10[0-8])[.,]\d{1,2})(?![\d.,])/);
-    if (m) { const f = Math.round(parseFloat(m[1].replace(',', '.')) * 10) / 10; if (f >= 87.5 && f <= 108) return { band: 'FM', f }; }
-    m = s.match(/(?:^|\D)(5[3-9]\d|[6-9]\d\d|1[0-6]\d\d|1700)\s*(?:am|khz)\b/i) || s.match(/\bam\s*(5[3-9]\d|[6-9]\d\d|1[0-6]\d\d|1700)(?!\d)/i);
-    if (m) return { band: 'AM', f: +m[1] };
-    return null;
-  },
-  countries() {
-    return cached('rd:countries', 864e5, async () => {
-      const j = await Radio.get('/json/countries');
-      const by = new Map();
-      (j || []).forEach(c => { const k = String(c.iso_3166_1 || '').toUpperCase(); if (k.length === 2 && c.stationcount > 0) by.set(k, (by.get(k) || 0) + c.stationcount); });
-      return [...by].map(([k, n]) => [k, countryName(k), n]).sort((a, b) => a[1].localeCompare(b[1]));
-    }).catch(() => COUNTRIES.filter(c => c[0]).map(([c, n]) => [c, n, 0]));
-  },
-  async render(box) {
-    const cc = this.cc = this.cc0(), my = ++this.seq;
-    box.innerHTML = `<div class="tuner">
-      <div class="tn-top"><label class="tn-cc">${I.globe}<select id="tn-cc" aria-label="Country"><option>${esc(countryName(cc))}</option></select></label>
-        <div class="seg tn-band">${['FM', 'AM', 'Online'].map(b => `<button data-a="tnband" data-b="${b}" class="${this.band === b ? 'on' : ''}">${b}</button>`).join('')}</div></div>
-      <div class="tn-read"><div class="tn-f"><b id="tn-f">—</b><span id="tn-u"></span></div><div class="tn-name" id="tn-name">Tuning…</div><div class="tn-sub" id="tn-sub"></div></div>
-      <div class="tn-dw" id="tn-dw"><div class="tn-dial" id="tn-dial"><div class="tn-scale" id="tn-scale"></div></div><i class="tn-needle"></i></div>
-      <div class="tn-ctl"><span class="tn-b tn-sp" aria-hidden="true"></span><button class="tn-b" data-a="tnseek" data-d="-1" aria-label="Previous station">${I.prev}</button><button class="tn-b tn-pp" id="tn-pp" data-a="tnplay" aria-label="Play">${I.play}</button><button class="tn-b" data-a="tnseek" data-d="1" aria-label="Next station">${I.next}</button><button class="tn-b tn-fav" id="tn-fav" data-a="tnfav" aria-label="Save as preset">${I.heart}</button></div>
-      <div class="tn-pre" id="tn-pre"></div>
-      <p class="tn-note" id="tn-note"></p></div><div id="tn-list">${skRows(6)}</div>`;
-    this.countries().then(L => {
-      const sel = $('#tn-cc'); if (!sel || my !== this.seq) return;
-      sel.innerHTML = `<option value="">Automatic · ${esc(countryName(detectCC()))}</option>` + L.map(([c, n, k]) => `<option value="${c}" ${S.settings.radioCC === c ? 'selected' : ''}>${esc(n)}${k ? ` · ${k}` : ''}</option>`).join('');
-    });
-    let all = null;
-    try { all = await Radio.list(`/json/stations/bycountrycodeexact/${enc(cc)}?hidebroken=true&order=clickcount&reverse=true&limit=500`); } catch (e) { }
-    if (my !== this.seq || !$('#tn-scale')) return;
-    if (!all) { $('#tn-list').innerHTML = emptyState({ icon: 'radio', t: 'Radio isn’t answering', d: 'Check your connection and try again.' }); $('#tn-name').textContent = 'No signal'; return; }
-    this.all = all.map(t => { const f = this.freq(t); return f ? { ...t, band: f.band, f: f.f } : { ...t, band: 'Online', f: null }; });
-    if (this.band !== 'Online' && !this.all.some(t => t.band === this.band)) this.band = this.all.some(t => t.band === 'FM') ? 'FM' : this.all.some(t => t.band === 'AM') ? 'AM' : 'Online';
-    $$('.tn-band button').forEach(b => { const n = this.all.filter(t => t.band === b.dataset.b).length; b.classList.toggle('on', b.dataset.b === this.band); b.disabled = !n; b.textContent = `${b.dataset.b} ${n}`; });
-    this.paint();
-  },
-  pos(f) { const c = this.B[this.band]; return (f - c.lo) / c.step * c.px; },
-  at(x) { const c = this.B[this.band]; return Math.min(c.hi, Math.max(c.lo, c.lo + Math.round(x / c.px) * c.step)); },
-  paint() {
-    const b = this.band, c = this.B[b], dial = $('#tn-dial'), scale = $('#tn-scale'), box = $('#tn-list'); if (!dial || !box) return;
-    const seen = new Set(), name = countryName(this.cc);
-    this.list = b === 'Online' ? this.all.filter(t => t.band === 'Online')
-      : this.all.filter(t => t.band === b && !seen.has(t.f) && seen.add(t.f)).sort((x, y) => x.f - y.f);   // the most popular station on each frequency
-    const n = this.list.length;
-    $('#tn-note').textContent = b === 'Online' ? `${plural(n, 'internet station')} in ${name} without an FM or AM frequency` : n ? `${plural(n, b + ' station')} in ${name}. Frequencies come from the station names; every station plays over the internet.` : `No ${b} stations found for ${name} — try Online or another country.`;
-    clearTimeout(this.st); clearTimeout(this.pt);
-    if (b !== 'Online') dial.scrollTo({ left: 0, behavior: 'instant' });   // stops a dial that is still turning from the last band
-    $('#tn-dw').hidden = b === 'Online';
-    if (b !== 'Online') {
-      const steps = Math.round((c.hi - c.lo) / c.step); let h = '';
-      for (let k = 0; k <= steps; k++) {
-        const v = c.lo + k * c.step, big = Math.abs(v / c.major - Math.round(v / c.major)) < 1e-6, mid = b === 'FM' ? Math.abs(v * 2 - Math.round(v * 2)) < 1e-6 : Math.abs(v / 50 - Math.round(v / 50)) < 1e-6;
-        h += `<i class="tn-t ${big ? 'big' : mid ? 'mid' : ''}" style="left:${k * c.px}px"></i>` + (big ? `<span class="tn-l" style="left:${k * c.px}px">${Math.round(v)}</span>` : '');
-      }
-      h += this.list.map((t, i) => `<button class="tn-m" data-a="tnpick" data-i="${i}" style="left:${this.pos(t.f)}px" aria-label="${esc(t.title)} ${t.f}"></button>`).join('');
-      const half = Math.round(dial.clientWidth / 2) || 160;
-      scale.style.width = (steps * c.px) + 'px'; scale.style.margin = `0 ${half}px`; scale.innerHTML = h;
-      dial.onscroll = () => this.moved();
-      const user = () => { this.user = true; };
-      ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(ev => dial.addEventListener(ev, user, { passive: true }));
-    }
-    box.innerHTML = n ? rowsHTML(this.list, reg(this.list, { from: `${b === 'Online' ? 'Online' : b} radio · ${name}` })) : '';
-    const cur = Player.cur ? this.list.findIndex(t => t.id === Player.cur.id) : -1;
-    this.presets(); this.user = false; this.tune(cur >= 0 ? cur : n ? 0 : -1, false, true);
-  },
-  read(f, t) {
-    const c = this.B[this.band];
-    $('#tn-f').textContent = this.band === 'Online' ? (t ? 'Live' : '—') : f.toFixed(c.fix); $('#tn-u').textContent = this.band === 'Online' ? '' : c.unit;
-    $('#tn-name').textContent = t ? t.title : 'No station here'; $('#tn-sub').textContent = t ? t.artist || '' : 'Keep turning the dial';
-    $$('.tn-m').forEach((m, i) => m.classList.toggle('on', !!t && this.list[i] === t)); this.ppIcon();
-    const fv = $('#tn-fav'); if (fv) { const on = !!t && isLiked(t.id); fv.innerHTML = on ? I.heartFill : I.heart; fv.classList.toggle('on', on); fv.disabled = !t; fv.setAttribute('aria-label', on ? 'Remove preset' : 'Save as preset'); }
-    $$('.tn-p').forEach(p => p.classList.toggle('on', !!t && this.list[+p.dataset.i] === t));
-  },
-  // presets: the stations you saved (♡), one tap away like the buttons on a car radio
-  presets() {
-    const box = $('#tn-pre'); if (!box) return;
-    const c = this.B[this.band], P = this.list.map((t, i) => [t, i]).filter(([t]) => isLiked(t.id)).slice(0, 10);
-    box.innerHTML = P.length ? P.map(([t, i], k) => `<button class="chip tn-p ${this.list[this.idx] === t ? 'on' : ''}" data-a="tnpick" data-i="${i}"><b>P${k + 1}</b>${c && t.f ? t.f.toFixed(c.fix) + ' · ' : ''}${esc(String(t.title).slice(0, 22))}</button>`).join('') : `<span class="tn-ph">Tap ♡ to save a station as a preset</span>`;
-  },
-  fav() { const t = this.list[this.idx]; if (!t) return; toggleLike(t); setTimeout(() => { this.presets(); this.read(t.f || 0, t); }, 60); },
-  moved() {
-    const dial = $('#tn-dial'); if (!dial || this.band === 'Online' || !this.B[this.band]) return;
-    const f = this.at(dial.scrollLeft), c = this.B[this.band];
-    const i = this.near(f), t = i >= 0 && Math.abs(this.list[i].f - f) <= c.snap ? this.list[i] : null;
-    this.read(f, t);
-    clearTimeout(this.st); this.st = setTimeout(() => this.settle(), 260);
-  },
-  near(f) { let best = -1, d = Infinity; this.list.forEach((t, i) => { const x = Math.abs(t.f - f); if (x < d) { d = x; best = i; } }); return best; },
-  settle() {
-    const dial = $('#tn-dial'); if (!dial || this.band === 'Online') return;
-    const f = this.at(dial.scrollLeft), i = this.near(f), c = this.B[this.band];
-    if (i < 0 || Math.abs(this.list[i].f - f) > c.snap) { this.idx = -1; return; }
-    const was = this.idx; this.idx = i;
-    if (Math.abs(dial.scrollLeft - this.pos(this.list[i].f)) > 1) dial.scrollTo({ left: this.pos(this.list[i].f), behavior: 'smooth' });
-    if (this.user && (was !== i || !this.playing())) { clearTimeout(this.pt); this.pt = setTimeout(() => this.play(), 450); }
-    this.user = false;
-  },
-  tune(i, play, instant) {
-    if (i < 0 || !this.list[i]) { this.idx = -1; this.read(this.B[this.band] ? this.B[this.band].lo : 0, null); return; }
-    this.idx = i; const t = this.list[i], dial = $('#tn-dial');
-    if (dial && this.band !== 'Online') { this.user = false; dial.scrollTo({ left: this.pos(t.f), behavior: instant ? 'instant' : 'smooth' }); }
-    this.read(t.f || 0, t);
-    if (play) this.play();
-  },
-  playing() { const t = this.list[this.idx]; return !!(t && Player.cur && Player.cur.id === t.id && Player.wantPlay); },
-  play() { if (this.idx < 0) return; Player.playList(this.list, this.idx, `${this.band === 'Online' ? 'Online' : this.band} radio · ${countryName(this.cc)}`); setTimeout(() => this.ppIcon(), 400); },
-  seek(d) { const n = this.list.length; if (!n) return; this.tune(this.idx < 0 ? 0 : (this.idx + d + n) % n, true); },
-  toggle() { if (this.playing()) Player.toggle(); else if (this.idx >= 0) this.play(); else this.seek(1); setTimeout(() => this.ppIcon(), 400); },
-  follow(t) {
-    if (!t || !t.live || !$('#tn-name')) return;
-    const i = this.list.findIndex(x => x.id === t.id); if (i < 0 || i === this.idx) { this.ppIcon(); return; }
-    this.idx = i; const d = $('#tn-dial');
-    if (d && this.band !== 'Online') { this.user = false; d.scrollTo({ left: this.pos(t.f), behavior: 'smooth' }); }
-    this.read(this.list[i].f || 0, this.list[i]);
-  },
-  ppIcon() { const b = $('#tn-pp'); if (b) { const on = this.playing() && Player.el && !Player.el.paused; b.innerHTML = on ? I.pause : I.play; b.setAttribute('aria-label', on ? 'Pause' : 'Play'); } },
-};
 
 /* library */
 async function randomAlbum() {
@@ -5634,61 +5437,14 @@ const sGrp = (t, inner, foot) => `<div class="grp-t">${esc(t)}</div><div class="
 const sSw = (k, v) => `<label class="sw"><input type="checkbox" data-set="${k}" ${v ? 'checked' : ''}><span></span></label>`;
 const sSeg = (k, opts, cur) => `<div class="pad"><div class="seg">${opts.map(([v, l]) => `<button data-a="setv" data-k="${k}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
 const sRow = (label, inner, hint) => `<div class="li"><div class="lb"><span class="lx">${esc(label)}${hint ? `<small class="lh">${esc(hint)}</small>` : ''}</span></div></div>${inner}`;
-
-/* Settings → Arrange tabs */
-function tabSheet() {
-  const L = tabOrder().filter(tabOn);
-  openSheet(`<div class="sg form"><b class="ft">Arrange tabs</b><p class="fsub">Move tabs up or down. The new order shows after Tune Tune restarts.</p>
-    <div class="grp tabsort">${L.map((k, i) => `<div class="li"><span class="lic" style="background:var(--accent)">${I[TAB_DEF[k][1]]}</span><div class="lb"><span class="lx">${esc(TAB_DEF[k][0])}</span>
-      <button class="ib ts-b" data-a="tabmv" data-k="${k}" data-d="-1" aria-label="Move ${esc(TAB_DEF[k][0])} up" ${i ? '' : 'disabled'}><span class="ts-up">${I.chevDown}</span></button>
-      <button class="ib ts-b" data-a="tabmv" data-k="${k}" data-d="1" aria-label="Move ${esc(TAB_DEF[k][0])} down" ${i < L.length - 1 ? '' : 'disabled'}>${I.chevDown}</button></div></div>`).join('')}</div>
-    <div class="fbtns"><button class="fb" data-a="tabreset">Usual order</button><button class="fb pri" data-a="tabapply">Restart now</button></div></div>`);
-}
-/* Settings search — also finds options inside Advanced */
-let SET_Q = '', SET_CATS = [];
-function setSearchWire() {
-  const inp = $('#setq'); if (!inp) return;
-  inp.value = SET_Q; if (SET_Q) setFilter(SET_Q);
-  inp.oninput = () => { SET_Q = inp.value; setFilter(SET_Q); };
-}
-function setFilter(q) {
-  const all = $('#setall'), res = $('#setres'); if (!all || !res) return;
-  const words = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const old = $('#setnone'); if (old) old.remove();
-  if (!words.length) { all.hidden = false; res.innerHTML = ''; return; }
-  all.hidden = true;
-  const hit = el => { const t = el.textContent.toLowerCase(); return words.every(w => t.includes(w)); };
-  const strip = html => { const tmp = document.createElement('div'); tmp.innerHTML = html; while (tmp.firstElementChild && !tmp.firstElementChild.classList.contains('grp-t')) tmp.firstElementChild.remove(); return tmp.innerHTML; };
-  let html = '';
-  SET_CATS.forEach(c => { try { html += `<div class="sf-cat"><div class="sf-sec">${esc(c[1])}</div>${c[5]()}</div>`; } catch (e) { } });
-  try { html += `<div class="sf-cat"><div class="sf-sec">Advanced</div>${strip(renderAdvanced())}</div>`; } catch (e) { }
-  res.innerHTML = html;
-  if ($('#stor2')) storageNote('#stor2'); if (IS_DESKTOP && $('#srvp')) serverPanel();
-  let total = 0;
-  [res].forEach(root => root.querySelectorAll('.grp').forEach(g => {
-    const tEl = g.previousElementSibling && g.previousElementSibling.classList.contains('grp-t') ? g.previousElementSibling : null;
-    const fEl = g.nextElementSibling && g.nextElementSibling.classList.contains('grp-f') ? g.nextElementSibling : null;
-    const whole = !!(tEl && hit(tEl)); let shown = 0, rowOn = false;
-    [...g.children].forEach(c => {
-      const isRow = c.classList.contains('li'); const on = whole || (isRow ? hit(c) : rowOn);   // a slider or choice under a row goes with that row
-      if (isRow) rowOn = on;
-      c.classList.toggle('sf-hide', !on); if (on) shown++;
-    });
-    [tEl, g, fEl].forEach(x => x && x.classList.toggle('sf-hide', !shown));
-    total += shown;
-  }));
-  res.querySelectorAll('.sf-cat').forEach(c => c.classList.toggle('sf-hide', !c.querySelector('.grp:not(.sf-hide)')));
-  if (!total) res.insertAdjacentHTML('afterend', `<p class="grp-f" id="setnone">No settings match “${esc(q.trim())}”.</p>`);
-}
-function renderSettings(e = {}) {
+function renderSettings() {
   const s = S.settings; const hs = s.homeSections;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || NATIVE;
-  const timerVal = Player.sleepSongs ? `After ${plural(Player.sleepSongs, 'song')}` : Player.sleepEnd ? (Player.sleepEnd === 'list' ? 'Playlist end' : 'At end') : Player.sleepAt ? `${Math.ceil((Player.sleepAt - Date.now()) / 60000)} min` : 'Off';
-  setTimeout(() => { if ($('#stor2')) storageNote('#stor2'); if (IS_DESKTOP && $('#srvp')) serverPanel(); setSearchWire(); });
-  // Settings are grouped into categories, like the Settings app on a phone: tap one to see what's inside
-  const CATS = [
-    ['profile', 'Profile', 'user', '#bf5af2', S.settings.name || 'Your name', () => sGrp('You', sLi({ icon: 'user', color: '#bf5af2', label: 'Your name', value: S.settings.name || 'Add your name', a: 'setname', chev: true }))],
-    ['audio', 'Music & Audio', 'music', '#ff375f', ({ auto: 'Auto', high: 'Highest', normal: 'Normal', saver: 'Data saver' })[s.quality] || '', () => sGrp('Music',
+  const timerVal = Player.sleepEnd ? 'At end' : Player.sleepAt ? `${Math.ceil((Player.sleepAt - Date.now()) / 60000)} min` : 'Off';
+  setTimeout(() => { storageNote('#stor2'); if (IS_DESKTOP) serverPanel(); });
+  return header('Settings') +
+    sGrp('You', sLi({ icon: 'user', color: '#bf5af2', label: 'Your name', value: S.settings.name || 'Add your name', a: 'setname', chev: true })) +
+    sGrp('Music',
       sLi({ icon: 'globe', color: '#ff375f', label: 'Languages', value: myLangs().slice(0, 3).join(', ') + (myLangs().length > 3 ? ` +${myLangs().length - 3}` : ''), a: 'langs', chev: true }) +
       sLi({ icon: 'bars', color: '#30d158', label: 'Your Replay', a: 'go', extra: 'data-v="coll" data-k="replay"', chev: true }) +
       sRow('Streaming quality', sSeg('quality', [['auto', 'Auto'], ['high', 'Highest'], ['normal', 'Normal'], ['saver', 'Data saver']], s.quality), 'Auto lowers quality on slow or data-saver connections so music never stops') +
@@ -5696,7 +5452,14 @@ function renderSettings(e = {}) {
       sLi({ icon: 'download', color: '#0a84ff', label: 'Preload next song', hint: 'No gaps or buffering between songs', ctl: sSw('preload', s.preload) }) +
       (IS_IOS ? '' : sLi({ icon: 'infinity', color: '#5e5ce6', label: 'Gapless playback', hint: 'Album tracks and live sets flow into each other with no gap (when Crossfade is off)', ctl: sSw('gapless', s.gapless !== false) })) +
       sLi({ icon: 'ban', color: '#ff453a', label: 'Hidden genres & languages', hint: (s.hideTags || []).length ? 'Tap to show one again' : 'Use “Hide songs like this…” in any song’s ••• menu', value: (s.hideTags || []).length ? String(s.hideTags.length) : 'None', a: 'hidetags', chev: true }) +
-      (IS_IOS ? '' : `<div class="li"><div class="lb"><span class="lx">Crossfade<small class="lh">Blend the end of one song into the next</small></span><span class="lv" id="v-crossfade">${+s.crossfade ? s.crossfade + ' s' : 'Off'}</span></div></div><div class="pad"><input class="slider" type="range" min="0" max="12" step="1" value="${+s.crossfade || 0}" data-set="crossfade" style="--p:${((+s.crossfade || 0) / 12) * 100}%" aria-label="Crossfade seconds"></div>`)) + sGrp('Playback',
+      (IS_IOS ? '' : `<div class="li"><div class="lb"><span class="lx">Crossfade<small class="lh">Blend the end of one song into the next</small></span><span class="lv" id="v-crossfade">${+s.crossfade ? s.crossfade + ' s' : 'Off'}</span></div></div><div class="pad"><input class="slider" type="range" min="0" max="12" step="1" value="${+s.crossfade || 0}" data-set="crossfade" style="--p:${((+s.crossfade || 0) / 12) * 100}%" aria-label="Crossfade seconds"></div>`)) +
+    sGrp('Music sources',
+      sLi({ icon: 'server', color: Src.on() ? '#30d158' : '#8e8e93', label: 'My server', hint: Src.on() ? 'On · free sources, then backup servers, then your own server, then your tunetune-config server, then YouTube' : 'Off · free sources, then backup servers, then YouTube. Turn on to try your server before YouTube.', ctl: sSw('ownSrc', Src.on()) }) +
+      sLi({ icon: 'link', color: '#0a84ff', label: 'Your own music server', value: s.proxy ? hostOf(s.proxy) : 'Set up', a: 'setproxy', chev: true }) +
+      (Player.cur ? sLi({ label: 'Now playing from', value: (srcInfo() || {}).title || '—', a: 'srcinfo', chev: true }) : '') +
+      sLi({ icon: 'pulse', color: '#30d158', label: 'Test music sources', a: 'testsrc', chev: true }),
+      'Tune Tune always looks for a free, ad-free source first. Your servers are only a backup when they’re switched on.') +
+    sGrp('Playback',
       sLi({ icon: 'eq', color: '#ff9f0a', label: 'Equalizer', value: IS_IOS ? 'Not on iPhone' : s.eqOn ? eqName() : 'Off', a: 'eq', chev: true }) +
       (!IS_IOS && eqPins().length ? `<div class="pad"><div class="chips eqpins">${eqPins().filter(n => eqFind(n)).map(n => `<button class="chip ${s.eqOn && eqName() === n ? 'on' : ''}" data-a="eqp" data-n="${esc(n)}">${I.pin}${esc(n)}</button>`).join('')}</div></div>` : '') +
       sLi({ icon: 'infinity', color: '#30d158', label: 'Autoplay similar songs', ctl: sSw('autoplay', s.autoplay) }) +
@@ -5706,35 +5469,15 @@ function renderSettings(e = {}) {
       (IS_CAP || window.ttDesktop ? sRow('Remind me when I’m away', sSeg('remindDays', [[0, 'Off'], [3, '3 days'], [7, '7 days'], [14, '14 days']], Native.remindDays()), 'At most two gentle notifications, then it stays quiet until you listen again') : '') +
       (NATIVE ? sLi({ icon: 'music', color: '#ff375f', label: 'Make Tune Tune your music player', hint: 'Songs you open from files play here', a: 'defaultapp', chev: true }) : '') +
       sLi({ icon: 'volHigh', color: '#ff375f', label: 'Tap sounds', hint: 'Soft musical sounds when you tap, like, add, delete, play or pause', ctl: sSw('tapSound', !!S.settings.tapSound) }) +
-      (CAN_BUZZ || IS_IOS ? sLi({ icon: 'pulse', color: '#5e5ce6', label: 'Haptic scroll', hint: 'A soft tick as you scroll through lists', ctl: sSw('crown', !!S.settings.crown) }) : '') +
+      sLi({ icon: 'pulse', color: '#5e5ce6', label: 'Haptic scroll', hint: 'A soft tick as you scroll through lists', ctl: sSw('crown', !!S.settings.crown) }) +
       sLi({ icon: 'car', color: '#0a84ff', label: 'Car Mode in landscape', hint: 'Phones switch to big Car Mode controls when turned sideways', ctl: sSw('landCar', S.settings.landCar) }) +
       sLi({ icon: 'timer', color: '#5e5ce6', label: 'Sleep Timer', value: timerVal, a: 'sleep', chev: true }) +
       sLi({ icon: 'speed', color: '#0a84ff', label: 'Music speed', value: Player.rate + '×', a: 'speed', chev: true }) +
-      sLi({ icon: 'radio', color: '#ff375f', label: 'Region', ctl: `<select class="sel" data-set="country" aria-label="Region">${COUNTRIES.map(([c, n]) => `<option value="${c}" ${s.country === c ? 'selected' : ''}>${n}</option>`).join('')}</select>` }))],
-    ['sources', 'Music Sources', 'server', '#30d158', '', () => sGrp('Music sources',
-      (WORKERS_ON ? sLi({ icon: 'server', color: Src.on() ? '#30d158' : '#8e8e93', label: 'My server', hint: Src.on() ? 'On · free sources, then backup servers, then your own server, then your tunetune-config server, then YouTube' : 'Off · free sources, then backup servers, then YouTube. Turn on to try your server before YouTube.', ctl: sSw('ownSrc', Src.on()) }) +
-      sLi({ icon: 'link', color: '#0a84ff', label: 'Your own music server', value: s.proxy ? (SHOW_SERVER_URLS ? hostOf(s.proxy) : 'Saved') : 'Set up', a: 'setproxy', chev: true }) : '') +
-      (Player.cur ? sLi({ label: 'Now playing from', value: (srcInfo() || {}).title || '—', a: 'srcinfo', chev: true }) : '') +
-      sLi({ icon: 'pulse', color: '#30d158', label: 'Test music sources', a: 'testsrc', chev: true }),
-      WORKERS_ON ? 'Tune Tune always looks for a free, ad-free source first. Your servers are only a backup when they’re switched on.' : 'Tune Tune uses free, ad-free sources first, then YouTube.')],
-    ['player', 'Player', 'play', '#ff9f0a', '', () => sGrp('Player',
-      sLi({ icon: 'disco', color: '#bf5af2', label: 'Party Mode button', hint: 'Shown for songs, next to Share', ctl: sSw('btnParty', S.settings.btnParty !== false) }) +
-      sLi({ icon: 'eq', color: '#ff9f0a', label: 'Equalizer button', hint: IS_IOS ? 'Hidden on iPhone and iPad: Apple doesn’t let web apps change the sound. You can still show it.' : 'In the bar under the player', ctl: sSw('btnEq', showEq()) }) +
-      (CAN_AIRPLAY || CAN_CAST ? sLi({ icon: CAN_AIRPLAY ? 'airplay' : 'cast', color: '#0a84ff', label: (CAN_AIRPLAY ? 'AirPlay' : 'Cast') + ' button', hint: 'Send music to speakers and TVs', ctl: sSw('btnCast', S.settings.btnCast !== false) }) : '') +
-      sLi({ icon: 'info', color: '#5e5ce6', label: 'Info button on artwork', hint: 'A small ⓘ for song or episode details', ctl: sSw('btnInfo', S.settings.btnInfo !== false) }) +
-      sLi({ icon: 'mic', color: '#ff375f', label: 'Karaoke button in lyrics', hint: 'Turn the vocals down and sing along (songs only)', ctl: sSw('karaokeLyr', S.settings.karaokeLyr !== false) }) +
-      sLi({ icon: 'expand', color: '#30d158', label: 'Rolling titles', hint: 'Long titles and names scroll; tap to go back to the start', ctl: sSw('roll', S.settings.roll !== false) }),
-      'Hidden buttons stay in the ••• menu of the player.')],
-    ['podcasts', 'Podcasts', 'mic', '#bf5af2', '', () => sGrp('Podcasts',
-      sRow('Podcast speed', sSeg('podSpeed', [[1, '1×'], [1.25, '1.25×'], [1.5, '1.5×'], [1.75, '1.75×'], [2, '2×']], s.podSpeed)) +
-      sRow('Skip back', sSeg('podBack', [[10, '10 s'], [15, '15 s'], [30, '30 s']], s.podBack)) +
-      sRow('Skip forward', sSeg('podFwd', [[15, '15 s'], [30, '30 s'], [45, '45 s']], s.podFwd)))],
-    ['tabs', 'Home & Tabs', 'home', '#0a84ff', '', () => sGrp('Home & tabs',
+      sLi({ icon: 'radio', color: '#ff375f', label: 'Region', ctl: `<select class="sel" data-set="country" aria-label="Region">${COUNTRIES.map(([c, n]) => `<option value="${c}" ${s.country === c ? 'selected' : ''}>${n}</option>`).join('')}</select>` })) +
+    sGrp('Home & tabs',
       sLi({ icon: 'music', color: '#ff375f', label: 'Songs on Home', hint: 'Recently played, quick picks, charts, languages and moods', ctl: sSw('homeSongs', s.homeSongs !== false) }) +
       sLi({ icon: 'mic', color: '#bf5af2', label: 'Podcasts on Home', hint: 'Continue listening, recently played and downloaded episodes', ctl: sSw('homePods', s.homePods !== false) }) +
       sLi({ icon: 'music', color: '#ff2d55', label: 'Songs tab', hint: 'A tab just for music — your songs, mixes and search as you type', ctl: sSw('tabSongs', s.tabSongs !== false) }) +
-      sLi({ icon: 'radio', color: '#30d158', label: 'Radio tab', hint: 'Live radio with an FM and AM tuner, next to Library', ctl: sSw('tabRadio', !!s.tabRadio) }) +
-      sLi({ icon: 'grip', color: '#8e8e93', label: 'Arrange tabs', value: tabOrder().filter(tabOn).map(k => TAB_DEF[k][0]).join(', '), a: 'tabsort', chev: true }) +
       sLi({ icon: 'play', color: '#0a84ff', label: 'Continue listening (songs) on Home', hint: 'Pick your queue up where you left off', ctl: sSw('homeCont', s.homeCont !== false) }) +
       sLi({ icon: 'pin', color: '#ff9f0a', label: 'Pinned mixes on Home', hint: 'Artist and show mixes you pin', ctl: sSw('homePins', s.homePins !== false) }) +
       sLi({ icon: 'mic', color: '#5e5ce6', label: 'Your podcasts first', hint: 'Recently listened, downloaded and your show mixes at the top of Podcasts', ctl: sSw('podMine', s.podMine !== false) }) +
@@ -5742,12 +5485,29 @@ function renderSettings(e = {}) {
       sLi({ icon: 'mic', color: '#bf5af2', label: 'Podcasts to browse in Search', ctl: sSw('explorePods', s.explorePods !== false) }) +
       sLi({ icon: 'radio', color: '#30d158', label: 'Radio to browse in Search', ctl: sSw('exploreRadio', s.exploreRadio !== false) }) +
       sLi({ icon: 'ban', color: '#ff453a', label: 'Ad-free sources first', hint: 'Hides YouTube-only shelves; songs play from clean, ad-free sources that keep playing when the screen locks — YouTube only as a last resort', ctl: sSw('cleanFirst', s.cleanFirst !== false) }),
-      'Songs and podcasts stay apart unless “Mix podcasts with songs” is on. At least one of each pair stays on.') + sGrp('Home screen',
-      sRow('Open the app on', sSeg('startTab', tabOrder().filter(tabOn).map(k => [k, TAB_DEF[k][0]]), s.startTab === 'explore' ? 'search' : s.startTab)) +
+      'Songs and podcasts stay apart unless “Mix podcasts with songs” is on. At least one of each pair stays on.') +
+    sGrp('Offline',
+      sLi({ icon: 'music', color: '#30d158', label: 'Offline songs', hint: 'Show songs ready offline', ctl: sSw('offSongs', s.offSongs !== false) }) +
+      sLi({ icon: 'mic', color: '#bf5af2', label: 'Offline podcasts', hint: 'Show episodes ready offline (when podcasts aren’t mixed with songs)', ctl: sSw('offPods', s.offPods !== false) }),
+      'Downloads are kept safely on this device and survive app updates.') +
+    sGrp('Player',
+      sLi({ icon: 'disco', color: '#bf5af2', label: 'Party Mode button', hint: 'Shown for songs, next to Share', ctl: sSw('btnParty', S.settings.btnParty !== false) }) +
+      sLi({ icon: 'eq', color: '#ff9f0a', label: 'Equalizer button', hint: IS_IOS ? 'Hidden on iPhone and iPad: Apple doesn’t let web apps change the sound. You can still show it.' : 'In the bar under the player', ctl: sSw('btnEq', showEq()) }) +
+      (CAN_AIRPLAY || CAN_CAST ? sLi({ icon: CAN_AIRPLAY ? 'airplay' : 'cast', color: '#0a84ff', label: (CAN_AIRPLAY ? 'AirPlay' : 'Cast') + ' button', hint: 'Send music to speakers and TVs', ctl: sSw('btnCast', S.settings.btnCast !== false) }) : '') +
+      sLi({ icon: 'info', color: '#5e5ce6', label: 'Info button on artwork', hint: 'A small ⓘ for song or episode details', ctl: sSw('btnInfo', S.settings.btnInfo !== false) }) +
+      sLi({ icon: 'mic', color: '#ff375f', label: 'Karaoke button in lyrics', hint: 'Turn the vocals down and sing along (songs only)', ctl: sSw('karaokeLyr', S.settings.karaokeLyr !== false) }) +
+      sLi({ icon: 'expand', color: '#30d158', label: 'Rolling titles', hint: 'Long titles and names scroll; tap to go back to the start', ctl: sSw('roll', S.settings.roll !== false) }),
+      'Hidden buttons stay in the ••• menu of the player.') +
+    sGrp('Podcasts',
+      sRow('Podcast speed', sSeg('podSpeed', [[1, '1×'], [1.25, '1.25×'], [1.5, '1.5×'], [1.75, '1.75×'], [2, '2×']], s.podSpeed)) +
+      sRow('Skip back', sSeg('podBack', [[10, '10 s'], [15, '15 s'], [30, '30 s']], s.podBack)) +
+      sRow('Skip forward', sSeg('podFwd', [[15, '15 s'], [30, '30 s'], [45, '45 s']], s.podFwd))) +
+    sGrp('Home screen',
+      sRow('Open the app on', sSeg('startTab', [['home', 'Home'], ...(s.tabSongs !== false ? [['songs', 'Songs']] : []), ['search', 'Search'], ['podcasts', 'Podcasts'], ['library', 'Library']], s.startTab === 'explore' ? 'search' : s.startTab)) +
       [['mixes', 'Daily Mixes'], ['following', 'Artists you follow'], ['langs', 'Your languages'], ['chart', 'Top hits worldwide'], ['radio', 'Live radio'], ['podcasts', 'Popular podcasts'], ['free', 'Free & independent'], ['moods', 'Moods & moments']]
         .map(([k, l]) => sLi({ label: l, ctl: sSw('home.' + k, hs[k]) })).join(''),
-      'Choose what shows on your Home page.')],
-    ['look', 'Appearance', 'sparkle', '#5e5ce6', ({ auto: 'Automatic', light: 'Light', dark: 'Dark' })[s.theme] || 'Theme', () => sGrp('Appearance',
+      'Choose what shows on your Home page.') +
+    sGrp('Appearance',
       sSeg('theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], s.theme) +
       `<div class="sws" role="group" aria-label="Accent color">${ACCENTS.map(c => `<button class="swc ${s.accent === c ? 'on' : ''}" style="--c:${c}" data-a="accent" data-c="${c}" aria-label="Accent color ${c}"></button>`).join('')}</div>` +
       sRow('Display size', sSeg('zoom', [[0.9, 'Small'], [1, 'Default'], [1.1, 'Large'], [1.2, 'Larger']], s.zoom)) +
@@ -5756,17 +5516,14 @@ function renderSettings(e = {}) {
       sLi({ icon: 'music', color: '#bf5af2', label: 'Opening animation', hint: 'The Tune Tune logo when the app starts', ctl: sSw('splash', S.settings.splash !== false) }) +
       sLi({ icon: 'wave', color: '#5e5ce6', label: 'Moving Now Playing background', ctl: sSw('animBg', s.animBg) }) +
       sLi({ icon: 'eye', color: '#ff9f0a', label: 'Show audio quality badge', ctl: sSw('badge', s.badge) }) +
-      (CAN_BUZZ || IS_IOS ? sLi({ icon: 'pulse', color: '#30d158', label: 'Vibration feedback', ctl: sSw('haptics', s.haptics) }) : ''))],
-    ['privacy', 'Library & Privacy', 'clock', '#8e8e93', '', () => sGrp('Library & privacy',
+      sLi({ icon: 'pulse', color: '#30d158', label: 'Vibration feedback', ctl: sSw('haptics', s.haptics) })) +
+    sGrp('Library & privacy',
       sLi({ icon: 'clock', color: '#8e8e93', label: 'Pause listening history', hint: 'New plays won’t be added to Recently Played', ctl: sSw('pauseHistory', s.pauseHistory) }) +
       sLi({ icon: 'ban', color: '#ff453a', label: 'Hide explicit songs', ctl: sSw('hideExplicit', s.hideExplicit) }) +
       sLi({ icon: 'heart', color: '#ff375f', label: 'Auto-download favorites', hint: 'Songs you favorite are saved for offline', ctl: sSw('smartDl', s.smartDl) }) +
       (S.history.length ? sLi({ label: 'Clear Listening History', danger: true, a: 'clearHist' }) : '') +
-      (S.searches.length ? sLi({ label: 'Clear Search History', danger: true, a: 'clearRecent' }) : ''))],
-    ['storage', 'Storage & Offline', 'download', '#30d158', `${plural(S.downloads.length, 'download')}`, () => sGrp('Offline',
-      sLi({ icon: 'music', color: '#30d158', label: 'Offline songs', hint: 'Show songs ready offline', ctl: sSw('offSongs', s.offSongs !== false) }) +
-      sLi({ icon: 'mic', color: '#bf5af2', label: 'Offline podcasts', hint: 'Show episodes ready offline (when podcasts aren’t mixed with songs)', ctl: sSw('offPods', s.offPods !== false) }),
-      'Downloads are kept safely on this device and survive app updates.') + sGrp('Storage',
+      (S.searches.length ? sLi({ label: 'Clear Search History', danger: true, a: 'clearRecent' }) : '')) +
+    sGrp('Storage',
       sLi({ icon: 'download', color: '#30d158', label: 'Downloaded', value: String(S.downloads.length), a: 'go', extra: 'data-v="coll" data-k="downloads"', chev: true }) +
       sLi({ icon: 'folder', color: '#8e8e93', label: 'On This Device', value: String(S.locals.length), a: 'go', extra: 'data-v="coll" data-k="locals"', chev: true }) +
       sLi({ icon: 'home', color: '#0a84ff', label: 'Show “Ready offline” on Home', ctl: sSw('savedCard', S.settings.savedCard !== false) }) +
@@ -5775,27 +5532,18 @@ function renderSettings(e = {}) {
       ((S.cached || []).length ? sLi({ label: `Saved for offline: ${plural(S.cached.length, 'song')}`, value: fmtBytes((S.cached || []).reduce((a, x) => a + (x.size || 0), 0)), a: 'clearOffline' }) : '') +
       sLi({ label: 'Checking storage…', small: true, id: 'stor2' }) +
       sLi({ icon: 'trash', color: '#8e8e93', label: 'Clear Cache', hint: 'Frees space; pages reload fresh', a: 'clearcache' }) +
-      (S.downloads.length ? sLi({ label: 'Remove All Downloads', danger: true, a: 'clearDl' }) : ''))],
-    ['devices', IS_DESKTOP ? 'Home Server' : 'Install App', IS_DESKTOP ? 'server' : 'download', '#0a84ff', '', () => (IS_DESKTOP ? sGrp('Home Server', '<div id="srvp"><div class="spin"></div></div>', 'Your iPhone, iPad and other devices can use this computer to play clean, ad-free YouTube Music audio that keeps playing with the screen locked. Keep this app open (it can sit in the tray).')
-      : '') + (standalone ? '' : sGrp('App', sLi({ img: 'icons/icon-192.png', label: `Install ${TITLE}`, a: 'install', chev: true }),
-      IS_IOS ? 'On iPhone and iPad: tap Share, then Add to Home Screen.' : 'Install for a full-screen app with lock-screen and headphone controls.'))],
-    ['about', 'About & Advanced', 'info', '#8e8e93', VER, () => sGrp('More', sLi({ icon: 'gear', color: '#8e8e93', label: 'Advanced', a: 'go', extra: 'data-v="advanced"', chev: true }) +
+      (S.downloads.length ? sLi({ label: 'Remove All Downloads', danger: true, a: 'clearDl' }) : '')) +
+    (IS_DESKTOP ? sGrp('Home Server', '<div id="srvp"><div class="spin"></div></div>', 'Your iPhone, iPad and other devices can use this computer to play clean, ad-free YouTube Music audio that keeps playing with the screen locked. Keep this app open (it can sit in the tray).')
+      : '') +
+    (standalone ? '' : sGrp('App', sLi({ img: 'icons/icon-192.png', label: `Install ${TITLE}`, a: 'install', chev: true }),
+      IS_IOS ? 'On iPhone and iPad: tap Share, then Add to Home Screen.' : 'Install for a full-screen app with lock-screen and headphone controls.')) +
+    sGrp('More', sLi({ icon: 'gear', color: '#8e8e93', label: 'Advanced', a: 'go', extra: 'data-v="advanced"', chev: true }) +
       sLi({ label: TITLE, hint: TAGLINE, small: false }) +
       sLi({ icon: 'globe', color: '#0a84ff', label: 'Explore our other apps', hint: 'Free apps & extensions by H24 Creationz', a: 'openurl', extra: `data-u="${PRODUCTS_URL}"`, chev: true }) +
       sLi({ label: 'Version', value: VER + (IS_DESKTOP ? ' · Desktop' : IS_CAP ? ' · Android' : Server.ok ? ' · Home Server' : ' · Web') }) +
       sLi({ icon: 'grip', color: '#8e8e93', label: 'Shortcuts & gestures', a: 'keys', chev: true }),
-      `${TITLE} is free, with no account and no ads of its own. Lyrics: LRCLIB · Radio: Radio Browser · Podcasts: Apple Podcasts directory · Independent music: Audius.`)],
-  ].filter(c => c[0] !== 'devices' || IS_DESKTOP || !standalone);
-  SET_CATS = CATS;
-  const cat = CATS.find(c => c[0] === e.k);
-  if (cat) return header(cat[1]) + cat[5]() + '<div style="height:24px"></div>';
-  const row = c => sLi({ icon: c[2], color: c[3], label: c[1], value: c[4] || undefined, a: 'go', extra: `data-v="settings" data-k="${c[0]}"`, chev: true });
-  const pick = (...k) => CATS.filter(c => k.includes(c[0])).map(row).join('');
-  return header('Settings') +
-    `<div class="sbar setbar"><label class="sfield">${I.search}<input id="setq" type="search" placeholder="Search settings" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search settings"></label></div><div id="setall">` +
-    sGrp('Account', pick('profile')) + sGrp('Listening', pick('audio', 'sources', 'player', 'podcasts')) + sGrp('Look & feel', pick('tabs', 'look')) +
-    sGrp('Your data', pick('privacy', 'storage', 'devices')) + sGrp('More', pick('about')) +
-    '</div><div id="setres"></div><div style="height:24px"></div>';
+      `${TITLE} is free, with no account and no ads of its own. Lyrics: LRCLIB · Radio: Radio Browser · Podcasts: Apple Podcasts directory · Independent music: Audius.`) +
+    '<div style="height:24px"></div>';
 }
 function renderAdvanced() {
   const s = S.settings;
@@ -5804,16 +5552,16 @@ function renderAdvanced() {
   return header('Advanced') +
     sGrp('Music sources',
       sLi({ label: 'Use YouTube’s player as a last resort', hint: 'Only for songs no clean source has. Can show ads and pauses when locked.', ctl: sSw('ytPlayer', s.ytPlayer) }) +
-      sLi({ icon: 'pulse', color: '#30d158', label: 'Free route in use', hint: RELAYS_ON && JSA.via && !JSA.down() ? Src.describe({ tier: 'free', relay: JSA.via }) : SvC.best ? Src.describe({ tier: 'free', relay: SvC.best }) : RELAYS_ON && JSA.down() ? 'Busy — retrying soon' : 'Checking…' }) +
-      sLi({ icon: 'globe', color: '#30d158', label: 'Free sources', hint: `${RELAYS_ON ? (JSA.relays('free').length - 1) + ' relays · ' : ''}${SvC.list('free').length} JioSaavn servers · YouTube mirrors found automatically · ${routeSummary()}` }) +
-      sLi({ icon: 'globe', color: '#0a84ff', label: 'Backup free sources', hint: 'tunetune-sources.json · always on, tried after the free sources · ' + (!BK.p ? 'loading…' : BK.found ? `${RELAYS_ON ? BK.relays.length + ' relays · ' : ''}${SvC.list('backup').length} JioSaavn servers · ${BK.piped.length + BK.inv.length} mirrors` : 'not on this site') + (RELAYS_ON && JSA.viaB ? ' · last used: ' + Src.describe({ tier: 'backup', relay: JSA.viaB }) : '') }) +
-      (WORKERS_ON ? sLi({ icon: 'server', color: '#5e5ce6', label: 'Backup servers', hint: 'tunetune-sources.json → backupServers · used only after every free source failed', value: !BK.p ? '—' : BK.servers.length ? plural(BK.servers.length, 'server') : 'None' }) : '') +
-      JSA.relays('mine').map(p => sLi({ label: p.name, small: true, hint: `${hostHint(p.host)}${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today on this device`, value: Use.full('r:' + p.id, p.cap) ? 'Paused till tomorrow' : Date.now() < (JSA.limitUntil[p.id] || 0) ? 'Reached its limit' : JSA.bad(p) ? 'Not answering' : (Src.last.tier === 'mine' && Src.last.relay === p.id) ? 'In use' : 'Ready' })).join('') +
-      (WORKERS_ON ? sLi({ icon: 'server', color: Src.on() ? '#30d158' : '#8e8e93', label: 'My server', hint: 'Only used after every free source failed, before YouTube', ctl: sSw('ownSrc', Src.on()) }) +
+      sLi({ icon: 'pulse', color: '#30d158', label: 'Free route in use', hint: JSA.via && !JSA.down() ? Src.describe({ tier: 'free', relay: JSA.via }) : SvC.best ? Src.describe({ tier: 'free', relay: SvC.best }) : JSA.down() ? 'Busy — retrying soon' : 'Checking…' }) +
+      sLi({ icon: 'globe', color: '#30d158', label: 'Free sources', hint: `${JSA.relays('free').length - 1} relays · ${SvC.list('free').length} JioSaavn servers · YouTube mirrors found automatically · ${routeSummary()}` }) +
+      sLi({ icon: 'globe', color: '#0a84ff', label: 'Backup free sources', hint: 'tunetune-sources.json · always on, tried after the free sources · ' + (!BK.p ? 'loading…' : BK.found ? `${BK.relays.length} relays · ${SvC.list('backup').length} JioSaavn servers · ${BK.piped.length + BK.inv.length} mirrors` : 'not on this site') + (JSA.viaB ? ' · last used: ' + Src.describe({ tier: 'backup', relay: JSA.viaB }) : '') }) +
+      sLi({ icon: 'server', color: '#5e5ce6', label: 'Backup servers', hint: 'tunetune-sources.json → backupServers · used only after every free source failed', value: !BK.p ? '—' : BK.servers.length ? plural(BK.servers.length, 'server') : 'None' }) +
+      JSA.relays('mine').map(p => sLi({ label: p.name, small: true, hint: `${p.host} · ${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today on this device`, value: Use.full('r:' + p.id, p.cap) ? 'Paused till tomorrow' : Date.now() < (JSA.limitUntil[p.id] || 0) ? 'Reached its limit' : JSA.bad(p) ? 'Not answering' : (Src.last.tier === 'mine' && Src.last.relay === p.id) ? 'In use' : 'Ready' })).join('') +
+      sLi({ icon: 'server', color: Src.on() ? '#30d158' : '#8e8e93', label: 'My server', hint: 'Only used after every free source failed, before YouTube', ctl: sSw('ownSrc', Src.on()) }) +
       sLi({ label: 'tunetune-config.json', value: !CFG.p ? '—' : CFG.found ? (CFG.servers.length ? `${plural(CFG.servers.length, 'server')}${Src.on() ? ' · ' + srvState(Src.state.cfg) : ' · off'}` : 'Free sources only') : 'Not on this site' }) +
-      CFG.servers.map(s => sLi({ label: s.name, small: true, hint: `${hostHint(s.host)}tried last · used ${Src.usedToday('cfg')}× today`, value: !Src.on() ? 'Off' : JSA.bad({ id: s.id, srv: true }) ? 'Not answering' : (Src.last.tier === 'cfg' && Src.last.relay === s.id) ? 'In use' : 'Ready' })).join('') +
+      CFG.servers.map(s => sLi({ label: s.name, small: true, hint: `${s.host} · tried last · used ${Src.usedToday('cfg')}× today`, value: !Src.on() ? 'Off' : JSA.bad({ id: s.id, srv: true }) ? 'Not answering' : (Src.last.tier === 'cfg' && Src.last.relay === s.id) ? 'In use' : 'Ready' })).join('') +
       sLi({ label: 'Your own music server', hint: 'Free Cloudflare Worker' + (s.proxy ? ` · used ${Src.usedToday('own')}× today` : ''), value: s.proxy ? (Src.on() ? srvState(Src.state.own) : 'Saved · off') : 'Set up', a: 'setproxy', chev: true }) +
-      sLi({ label: 'Your JioSaavn API', value: s.saavn ? (SHOW_SERVER_URLS ? hostOf(s.saavn) : 'Saved') : 'None', a: 'setsaavn', chev: true }) : ''),
+      sLi({ label: 'Your JioSaavn API', value: s.saavn ? hostOf(s.saavn) : 'None', a: 'setsaavn', chev: true }),
       'Songs play as clean audio from JioSaavn (up to 320 kbps). Lyrics: LRCLIB · Podcasts: Apple Podcasts directory · Radio: Radio Browser.') +
     sGrp('Playback engine', sSeg('engine', [['auto', 'Automatic'], ['player', 'YouTube player'], ['audio', 'Audio only']], s.engine) +
       sLi({ label: 'Last song played via', value: viaLabel(Player.via) }) + sLi({ label: 'Catalog', value: engine }) + sLi({ label: 'Mirror in use', value: mirror }) +
@@ -5979,15 +5727,6 @@ const Actions = {
   sclear() { const i = $('#sq'); if (i) { i.value = ''; i.focus(); } searchInput(''); },
   recent(el, d) { const i = $('#sq'); if (i) i.value = d.q; searchInput(d.q); clearTimeout(sDeb); clearTimeout(sSug); const s = $('#ssug'); if (s) s.innerHTML = ''; runSearch(cv()); saveSearch(d.q); },
   clearRecent() { S.searches = []; save(); showSearchHome(); },
-  tnband(el, d) { Tuner.band = d.b; $$('.tn-band button').forEach(b => b.classList.toggle('on', b === el)); Tuner.paint(); },
-  tnseek(el, d) { Tuner.seek(+d.d); },
-  tnplay() { Tuner.toggle(); },
-  tnfav() { Tuner.fav(); },
-  tnpick(el, d) { Tuner.tune(+d.i, true); },
-  tabsort() { tabSheet(); },
-  tabmv(el, d) { const L = tabOrder().filter(tabOn), i = L.indexOf(d.k), j = i + (+d.d); if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; S.settings.tabOrder = L; save(); buzz(); tabSheet(); },
-  tabreset() { S.settings.tabOrder = null; save(); tabSheet(); toast('Usual order'); },
-  tabapply() { closeSheet(); location.reload(); },
   rseg(el, d) { const e = cv(); e.seg = d.s; $$('#rseg button').forEach(b => b.classList.toggle('on', b === el)); loadRadio(e, renderTok); },
   genre(el, d) { go('coll', { k: 'trending', g: d.g, title: d.g.replace('/Rap', '').replace('/Soul', '') }); },
   rtag(el, d) { go('coll', { k: 'rtag', g: d.g, title: d.title }); },
@@ -6310,7 +6049,6 @@ document.addEventListener('change', e => {
     if (k === 'ownSrc') Src.set(t.checked);
     if (/^btn/.test(k)) { npButtons(); if (k === 'btnEq' && t.checked && IS_IOS) toast('Shown — but the equalizer can’t change sound on iPhone and iPad'); }
     if (k === 'roll') Marquee.all();
-    if (k === 'tabRadio') { toast(t.checked ? 'Radio tab added' : 'Radio tab removed', { label: 'Apply', fn: () => location.reload() }); if (!t.checked && S.settings.startTab === 'radio') S.settings.startTab = 'home'; save(); }
     if (k === 'tabSongs') { toast(t.checked ? 'Songs tab added' : 'Songs tab removed', { label: 'Apply', fn: () => location.reload() }); if (!t.checked && S.settings.startTab === 'songs') S.settings.startTab = 'home'; }
     if (k === 'focusSmart') { if (!t.checked) { if (Focus.ducked) { Focus.ducked = false; Player.duck(false); } Focus.pausedBy = ''; Focus.want(false); } else if (Player.wantPlay) Focus.want(true); }
     const pairs = { homeSongs: 'homePods', homePods: 'homeSongs', offSongs: 'offPods', offPods: 'offSongs' };
@@ -6318,8 +6056,7 @@ document.addEventListener('change', e => {
     if (['exploreSongs', 'explorePods', 'exploreRadio'].includes(k) && !t.checked && ['exploreSongs', 'explorePods', 'exploreRadio'].every(x => x === k || S.settings[x] === false)) { t.checked = true; S.settings[k] = true; save(); return toast('Keep at least one section in Explore'); }
     if (k === 'karaokeLyr' && npPanel === 'lyr') renderLyrics();
     if (k === 'country') { mem.clear(); toast(`Region: ${countryName(detectCC())}`); }
-  } else if (t.id === 'tn-cc') { S.settings.radioCC = t.value; save(); const box = $('#rres'); if (box) Tuner.render(box); }
-  else if (t.id === 'f-audio') { importFiles(t.files); t.value = ''; }
+  } else if (t.id === 'f-audio') { importFiles(t.files); t.value = ''; }
   else if (t.id === 'f-backup') { importBackup(t.files[0]); t.value = ''; }
 });
 const KEYS = [['Space · K', 'Play / pause'], ['← →', 'Back / forward 10 seconds'], ['P · N', 'Previous / next song'], ['Shift ← →', 'Previous / next song'], ['↑ / ↓', 'Volume up / down'], ['M', 'Mute'],
@@ -6509,7 +6246,6 @@ async function loadArtCache() {
 
 /* ================= boot ================= */
 function init() {
-  if (EQ_OFF_ON_CLOSE && S.settings.eqOn) { S.settings.eqOn = false; try { save(); } catch (e) { } }   // owner switch: the equalizer starts off each time the app opens
   if (S.schema !== 'r1' && S.schema !== 'r2') {
     S.schema = 'r1'; Object.assign(S.settings, { engine: 'auto', ytPlayer: false, saavn: '', mirror: '', proxy: '' });
     PC.clear(); MirrorHealth.s = {}; try { ['tunetune.mh', 'tunetune.mirrors', 'tunetune.jsvia'].forEach(k => localStorage.removeItem(k)); } catch (e) { }
@@ -6541,7 +6277,6 @@ function init() {
   Player.init();
   bindGestures();
   if (S.settings.startTab === 'explore') S.settings.startTab = 'search';
-  if (!tabOn(S.settings.startTab)) S.settings.startTab = 'home';
   if (nav.stacks[S.settings.startTab]) nav.tab = S.settings.startTab;
   try { const qt = tabOf(new URLSearchParams(location.search).get('tab')); if (nav.stacks[qt]) nav.tab = qt; } catch (e) { }
   history.replaceState({ root: 1 }, '');
@@ -6576,7 +6311,7 @@ function init() {
     navigator.serviceWorker.register('sw.js').catch(() => { });
   }
   window.TuneTune = { version: VER, engine: () => (IT.ok ? 'direct' : 'mirrors') };
-  if (window.__TT_TEST__) window.TuneTune._ = { trackMenu, Tuner, tabOrder, setFilter, actionSheet, CAN: { CAN_TORCH, CAN_BUZZ }, FLAGS: { RELAYS_ON, WORKERS_ON, EQ_OFF_ON_CLOSE, SHOW_SERVER_URLS }, hiddenTag, notBlocked, randomAlbum, Focus, Mixes, karaokeOn, karaokeToggle, offlinePods, offlineSheet, exportData, importBackup, Use, Health, HEDGE_MS, BK, loadBackupSources, rowDl, Pod, go, Marquee, UI, podSave, podProg, rowHTML, dlProgress, sleepMenu, Src, CFG, ytWebSearch, srcInfo, Native, JSA, DES, Saavn, Player, Streams, Mirrors, IT, YT, S, nav, cv, Actions, itShelves, mem, Embed, MirrorHealth, download, share, probeAudio, qInfo, sharePlaylist, SvC, translit, Deck, SITE, Offline, landCheck, Party, offlineList, playOffline, offlineSheet, JS_RELAYS, SAAVN_DEFAULT, PIPED_DEFAULT, INV_DEFAULT, loadSiteConfig, Pre, deviceLangs, langSuggest, eqName, eqPins, Haptic, rtags: () => rtags(), podCats: () => podCats(), lyrSet: r => { lyrState = { id: Player.cur && Player.cur.id, ...r }; renderLyrics(); } };
+  if (window.__TT_TEST__) window.TuneTune._ = { hiddenTag, notBlocked, randomAlbum, Focus, Mixes, karaokeOn, karaokeToggle, offlinePods, offlineSheet, exportData, importBackup, Use, Health, HEDGE_MS, BK, loadBackupSources, rowDl, Pod, go, Marquee, UI, podSave, podProg, rowHTML, dlProgress, sleepMenu, Src, CFG, ytWebSearch, srcInfo, Native, JSA, DES, Saavn, Player, Streams, Mirrors, IT, YT, S, nav, cv, Actions, itShelves, mem, Embed, MirrorHealth, download, share, probeAudio, qInfo, sharePlaylist, SvC, translit, Deck, SITE, Offline, landCheck, Party, offlineList, playOffline, offlineSheet, JS_RELAYS, SAAVN_DEFAULT, PIPED_DEFAULT, INV_DEFAULT, loadSiteConfig, Pre, deviceLangs, langSuggest, eqName, eqPins, Haptic, rtags: () => rtags(), podCats: () => podCats(), lyrSet: r => { lyrState = { id: Player.cur && Player.cur.id, ...r }; renderLyrics(); } };
 }
 try { init(); }
 catch (err) {
