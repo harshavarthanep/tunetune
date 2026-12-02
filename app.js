@@ -30,8 +30,8 @@ const BUILT_IN_SERVER = '';
    EQ_OFF_ON_CLOSE  true  → the equalizer switches itself off whenever the app is closed and opened again;
                             people turn it on again inside the equalizer when they want it
                     false → the equalizer stays on until the person turns it off */
-const RELAYS_ON = true;
-const WORKERS_ON = true;
+const RELAYS_ON = false;
+const WORKERS_ON = false;
 const SHOW_SERVER_URLS = false;
 const EQ_OFF_ON_CLOSE = true;
 const named = (name, host) => (SHOW_SERVER_URLS && host ? `${name} (${host})` : name);
