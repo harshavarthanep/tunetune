@@ -271,6 +271,12 @@
       "type": "relay"
     },
     {
+      "name": "Relay Relay 2",
+      "url": "https://relay-relay.wild-butterfly1-9491.workers.dev/proxy?url={url}",
+      "dailyCap": 3000,
+      "type": "relay"
+    },
+    {
       "name": "Cloudflare 2",
       "url": "https://tunetune.monisha-s-665.workers.dev/",
       "dailyCap": 3000,
@@ -299,12 +305,6 @@
       "url": "https://tunetune.XXXX.workers.dev",
       "dailyCap": 3000,
       "type": "worker"
-    },
-    {
-      "name": "Relay Relay 2",
-      "url": "https://relay-relay.wild-butterfly1-9491.workers.dev/proxy?url={url}",
-      "dailyCap": 3000,
-      "type": "relay"
     },
     {
       "name": "Cloudflare 7",
