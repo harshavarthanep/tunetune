@@ -112,6 +112,11 @@
   ],
   "backupServers": [
     {
+      "name": "Relay Relay 1",
+      "url": "https://relay-relay.harshavarthan-e.workers.dev/proxy?url={url}",
+      "dailyCap": 3000
+    },
+    {
       "name": "Cloudflare 2",
       "url": "https://tunetune.monisha-s-665.workers.dev/",
       "dailyCap": 3000
@@ -134,11 +139,6 @@
     {
       "name": "Cloudflare 6",
       "url": "https://tunetune.XXXX.workers.dev",
-      "dailyCap": 3000
-    },
-    {
-      "name": "Relay Relay 1",
-      "url": "https://relay-relay.harshavarthan-e.workers.dev/proxy?url={url}",
       "dailyCap": 3000
     },
     {
