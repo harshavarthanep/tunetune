@@ -869,7 +869,7 @@ const Mirrors = {
     const one = (kind, b) => getJSON(b + (kind === 'piped' ? '/suggestions?query=hello' : '/api/v1/search/suggestions?q=hello'), 8000)
       .then(j => { if (!j || j.error) throw softErr('empty'); this.good(kind, b); return `✓ ${hostOf(b)} (${kind === 'piped' ? 'Piped' : 'Invidious'})`; },
         e => { this.fails.set(b, Date.now()); Health.fail('m:' + b, Health.isBusy(e)); return `✗ ${hostOf(b)} (${kind === 'piped' ? 'Piped' : 'Invidious'})`; });
-    const L = [...this.all('piped').slice(0, 40).map(b => ['piped', b]), ...this.all('inv').slice(0, 40).map(b => ['inv', b])];
+    const L = [...this.all('piped').slice(0, 60).map(b => ['piped', b]), ...this.all('inv').slice(0, 60).map(b => ['inv', b])];
     const out = []; for (let i = 0; i < L.length; i += 10) out.push(...await Promise.all(L.slice(i, i + 10).map(([k, b]) => one(k, b))));
     return out;
   },
@@ -2141,7 +2141,7 @@ const Player = {
       if (now !== this.lastT) { this.lastT = now; this.lastProgress = Date.now(); }
       if (t && !a.paused && this.lastStatT !== null) {
         const dt = now - this.lastStatT;
-        if (dt > 0 && dt < 2.5) { this.listened += dt; const c = !this.counted && this.listened >= 30; if (c) { this.counted = true; setTimeout(() => Offline.keep(t), 1500); if (IS_CAP && !S.askedNotif) setTimeout(() => Native.askNotif(), 5000); } Stats.add(t, dt, c); }
+        if (dt > 0 && dt < 2.5) { this.listened += dt; const c = !this.counted && this.listened >= 30; if (c) { this.counted = true; setTimeout(() => Offline.keep(t), 1500); if (IS_CAP && !S.askedNotif) setTimeout(() => Native.askNotif(), 5000); } Stats.add(t, dt, c); if (c) Eggs.century(); }
       }
       this.lastStatT = now;
       if (t && t.source === 'podcast' && Date.now() - this.lastPodSave > 5000) { this.lastPodSave = Date.now(); const pp = podProg(t.id); if (!(pp && pp.done && pp.manual)) { podSave(t, now, a.duration); podRowLive(t); } }
@@ -3198,7 +3198,7 @@ function splash() {
   setTimeout(() => d.classList.add('open'), 820); setTimeout(() => d.remove(), 1500);
 }
 function buildShell() {
-  $('#tabs').innerHTML = `<div class="brand"><img src="icons/icon-192.png" alt="">${TITLE}</div>` +
+  $('#tabs').innerHTML = `<div class="brand" data-a="logotap"><img src="icons/icon-192.png" alt="">${TITLE}</div>` +
     TABS.map(([k, l, ic]) => `<button class="tab" data-tab="${k}">${I[ic]}<span>${l}</span></button>`).join('') +
     `<button class="tab tset" data-a="go" data-v="settings">${I.gear}<span>Settings</span></button>`;
   $('#mini').innerHTML = `<span class="m-aw"><img class="m-art" id="m-art" alt=""><span class="m-ring"></span></span><div class="m-txt"><div class="m-t" id="m-t">Not Playing</div><span class="dlbadge" id="m-dl">${I.dlok}</span><div class="m-s" id="m-s"></div></div>
@@ -3251,10 +3251,12 @@ function openNP() {
   if (!Player.cur || npOpen) return;
   npOpen = true; setTimeout(() => { UI.fitChips(); Marquee.all(); }, 60); $('#np').classList.add('open'); document.body.classList.add('np-open'); history.pushState({ np: 1 }, '');
   UI.time(); panelRefresh();
+  try { if (Tour.on) Tour.end(true); const a = $('#tourask'); if (a) a.remove(); Tour.onPage('np'); } catch (e) { }
 }
 function closeNP(fromPop) {
   if (!npOpen) return;
   npOpen = false; $('#np').classList.remove('open'); document.body.classList.remove('np-open');
+  try { if (Tour.on === 'np') Tour.end(true); const a = $('#tourask.np'); if (a) a.remove(); } catch (e) { }
   if (!fromPop) { ignorePop++; history.back(); }
 }
 function togglePanel(p) {
@@ -3644,9 +3646,10 @@ function askYouTube(t) {
   });
 }
 function removeHistory(t) {
+  const at = S.history.findIndex(x => x.id === t.id), gone = S.history.filter(x => x.id === t.id);
   S.history = S.history.filter(x => x.id !== t.id); save(); buzz();
   $$('.row[data-id], .card').forEach(el => { if (el.dataset.id === t.id && el.closest('[data-hist]')) el.remove(); });
-  toast('Removed from Recently Played'); const e = cv(); if (e.v === 'library' || e.v === 'home' || (e.v === 'coll' && e.k === 'history')) softRender();
+  toast('Removed from Recently Played', { label: 'Undo', fn: () => { if (!gone.length || S.history.some(x => x.id === t.id)) return; S.history.splice(Math.max(0, at), 0, gone[0]); save(); softRender(); } }); const e = cv(); if (e.v === 'library' || e.v === 'home' || (e.v === 'coll' && e.k === 'history')) softRender();
 }
 function moveInPlaylist(id, t, to) {
   const p = S.playlists.find(x => x.id === id); if (!p) return;
@@ -4609,6 +4612,16 @@ function render() {
   if (!softing) v.scrollTop = e.scroll || 0;
   setTimeout(() => { e.scroll = 0; }, 1500);
   $$('.tab').forEach(b => { const on = b.dataset.tab ? b.dataset.tab === nav.tab && e.v !== 'settings' : e.v === 'settings' || e.v === 'advanced'; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  if (!softing) afterRender(e);
+}
+// after a page appears: offer its tour once, and give a growing streak its daily shine
+function afterRender(e) {
+  try {
+    if (Tour.on) Tour.end(true);
+    const a = $('#tourask'); if (a && !a.classList.contains('np')) a.remove();
+    Tour.onPage(Tour.pageOf(e));
+    if (e.v === 'home' && streak() >= 2 && S.stkSeen !== dayKey(new Date())) { S.stkSeen = dayKey(new Date()); save(); setTimeout(() => streakCelebrate(null, false), 700); }
+  } catch (err) { warn(err); }
 }
 let softing = false;
 function softRender() {
@@ -4754,6 +4767,7 @@ function rowHTML(t, k, i, o = {}) {
     <div class="rb"><div class="rtx"><div class="rt">${cur ? BARS : ''}<span class="tx${prog}">${esc(t.title)}</span></div>
       <div class="rs">${t.live ? '<span class="badge live">LIVE</span>' : ''}${t.explicit ? '<span class="badge">E</span>' : ''}${esc(sub)}</div></div>
       ${dlMarkHTML(t)}${o.dur && t.duration && !t.live && t.source !== 'podcast' ? `<span class="dur">${fmt(t.duration)}</span>` : ''}
+      ${o.rm ? `<button class="rmh" data-a="rmhist" data-l="${k}" data-i="${i}" aria-label="Remove ${esc(t.title)} from Recently Played" title="Remove from Recently Played">${I.minus}</button>` : ''}
       <button class="more" data-a="more" data-l="${k}" data-i="${i}" aria-label="More options for ${esc(t.title)}">${I.more}</button></div></div>`;
 }
 // download state on a row: a progress ring while downloading, then the green mark (grey = saved automatically)
@@ -5292,7 +5306,7 @@ const KINDS = {
   rtag: { title: 'Stations', icon: 'radio', load: e => Radio.tag(e.g) },
 };
 const viaLabel = v => !v ? 'Nothing played yet' : v === 'saavn' ? 'JioSaavn (clean audio)' : v === 'preloaded' ? 'Preloaded' : v === 'embed' ? 'YouTube player' : v === 'direct' ? 'Direct audio' : v === 'saved' ? 'Downloaded file' : v === 'preview' ? 'Preview' : v === 'radio' ? 'Live radio' : v === 'audius' ? 'Audius' : 'Audio mirror';
-const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Late night listening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const greeting = () => { const h = new Date().getHours(); if (h === 0 && Eggs.night()) return 'Midnight listener 🌙'; return h < 5 ? 'Late night listening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 async function quickPicks() {
   const seed = S.history.find(t => !t.yv && (t.source === 'saavn' || t.source === 'yt' || t.ytId));
   if (seed) { try { const r = await YT.related(seed.source === 'saavn' ? seed : { sid: ytIdOf(seed) }); if (r.length) return r; } catch (e) { } }
@@ -5301,7 +5315,7 @@ async function quickPicks() {
 function renderHome(e, tok) {
   const stk = streak();
   const nm = (S.settings.name || '').trim();
-  let html = header('Home', { right: nbBtn('go', 'gear', 'Settings', 'data-v="settings"'), left: `<span class="home-logo">${logoSvg()}</span>` }) + `<p class="greet">${greeting()}${nm ? ', ' + esc(nm) : ''}${stk >= 2 ? ` <span class="streak" data-a="streaktap" role="button" tabindex="0" title="Double-tap me"><i class="fire" aria-hidden="true">🔥</i>${stk}-day streak</span>` : ''}</p>`;
+  let html = header('Home', { right: nbBtn('go', 'gear', 'Settings', 'data-v="settings"'), left: `<span class="home-logo" data-a="logotap">${logoSvg()}</span>` }) + `<p class="greet">${greeting()}${nm ? ', ' + esc(nm) : ''}${stk >= 2 ? ` <span class="streak" data-a="streaktap" role="button" tabindex="0" title="Double-tap me"><i class="fire" aria-hidden="true">🔥</i>${stk}-day streak</span>` : ''}</p>`;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!standalone && !S.noInstall && Object.keys(S.stats.plays || {}).length >= 3 && (deferredInstall || IS_IOS)) html += `<div class="nudge"><div class="nudge-ic">${I.music}</div><div class="nudge-t"><b>Get the Tune Tune app</b><span>${IS_IOS ? 'Tap Share, then “Add to Home Screen”' : 'Opens instantly and plays from your lock screen'}</span></div>${IS_IOS ? '' : '<button class="fb pri" data-a="install">Install</button>'}<button class="nudge-x" data-a="noinstall" aria-label="Dismiss">${I.x}</button></div>`;
   if (!navigator.onLine) {
@@ -5869,9 +5883,9 @@ function renderColl(e, tok) {
     if (e.k === 'downloads') { html += `<div class="note">${I.download}<span id="stor">Checking storage…</span></div>`; setTimeout(() => storageNote('#stor')); }
     if (split) {   // songs and podcast episodes kept apart — each plays in its own queue
       const eps = tr.filter(x => x.source === 'podcast');
-      return html + rowsHTML(songs, k, { dur: true }) + `<div class="sub-h">Podcast episodes</div>` + rowsHTML(eps, reg(eps, { from: title + ' · Podcasts' }), { dur: true, show: true });
+      return html + rowsHTML(songs, k, { dur: true, rm: e.k === 'history' }) + `<div class="sub-h">Podcast episodes</div>` + rowsHTML(eps, reg(eps, { from: title + ' · Podcasts' }), { dur: true, show: true, rm: e.k === 'history' });
     }
-    html += tr.length ? rowsHTML(tr, k, { dur: true }) : emptyState(K.empty);
+    html += tr.length ? rowsHTML(tr, k, { dur: true, rm: e.k === 'history' }) : emptyState(K.empty);
     return html;
   }
   html += `<div id="cb">${collHead(title, [], '', { art: e.art, icon: e.art ? null : (K.icon || 'music'), sub: 'Loading…' })}<div class="spin"></div></div>`;
@@ -5957,7 +5971,7 @@ function renderSettings(e = {}) {
       (false && ANDROID_APP ? sLi({ icon: 'phone', color: '#ff9f0a', label: 'Pause for calls & notifications', hint: 'Like Spotify: calls pause the music and it comes back after. Notification sounds lower songs for a moment and briefly pause podcasts. Turn off to keep playing through them.', ctl: sSw('focusSmart', S.settings.focusSmart !== false) }) : '') +
       sLi({ icon: 'phone', color: '#30d158', label: 'Resume after calls', hint: 'Music continues by itself when a phone call or alarm ends', ctl: sSw('autoResume', S.settings.autoResume !== false) }) +
       sLi({ icon: 'mic', color: '#bf5af2', label: 'Mix podcasts with songs', hint: 'Off keeps podcasts and songs in separate queues', ctl: sSw('mixPods', !!S.settings.mixPods) }) +
-      (IS_CAP || window.ttDesktop ? sRow('Remind me when I’m away', sSeg('remindDays', [[0, 'Off'], [3, '3 days'], [7, '7 days'], [14, '14 days']], Native.remindDays()), 'At most two gentle notifications, then it stays quiet until you listen again') : '') +
+      (IS_CAP || window.ttDesktop || Notify.webOk ? sRow('Remind me when I’m away', sSeg('remindDays', [[0, 'Off'], [3, '3 days'], [7, '7 days'], [14, '14 days']], Native.remindDays()), 'At most two gentle notifications, then it stays quiet until you listen again') : '') +
       (NATIVE ? sLi({ icon: 'music', color: '#ff375f', label: 'Make Tune Tune your music player', hint: 'Songs you open from files play here', a: 'defaultapp', chev: true }) : '') +
       sLi({ icon: 'volHigh', color: '#ff375f', label: 'Tap sounds', hint: 'Soft musical sounds when you tap, like, add, delete, play or pause', ctl: sSw('tapSound', !!S.settings.tapSound) }) +
       (CAN_BUZZ || IS_IOS ? sLi({ icon: 'pulse', color: '#5e5ce6', label: 'Haptic scroll', hint: 'A soft tick as you scroll through lists', ctl: sSw('crown', !!S.settings.crown) }) : '') +
@@ -6035,6 +6049,8 @@ function renderSettings(e = {}) {
       IS_IOS ? 'On iPhone and iPad: tap Share, then Add to Home Screen.' : 'Install for a full-screen app with lock-screen and headphone controls.'))],
     ['about', 'About & Advanced', 'info', '#8e8e93', VER, () => sGrp('More', sLi({ icon: 'gear', color: '#8e8e93', label: 'Advanced', a: 'go', extra: 'data-v="advanced"', chev: true }) +
       sLi({ label: TITLE, hint: TAGLINE, small: false }) +
+      sLi({ icon: 'sparkle', color: '#ff375f', label: 'Take the tour', hint: 'A quick look at what each page can do — offered again on every page', a: 'tourstart', chev: true }) +
+      sLi({ icon: 'sparkle', color: '#ff9f0a', label: 'Hidden surprises', hint: 'Tap for a hint', value: `${Eggs.count()} of ${Object.keys(EGGS).length} found`, a: 'egghint' }) +
       sLi({ icon: 'globe', color: '#0a84ff', label: 'Explore our other apps', hint: 'Free apps & extensions by H24 Creationz', a: 'openurl', extra: `data-u="${PRODUCTS_URL}"`, chev: true }) +
       sLi({ label: 'Version', value: VER + (IS_DESKTOP ? ' · Desktop' : IS_CAP ? ' · Android' : Server.ok ? ' · Home Server' : ' · Web') }) +
       sLi({ icon: 'grip', color: '#8e8e93', label: 'Shortcuts & gestures', a: 'keys', chev: true }),
@@ -6305,6 +6321,8 @@ const Actions = {
     if (k === 'remindDays') {
       S.settings.remind3 = v > 0; if (window.ttDesktop && window.ttDesktop.setRemind) window.ttDesktop.setRemind(v);
       if (!v) Native.cancelRemind(); else if (IS_CAP) { const LN = Native.plug('LocalNotifications'); if (LN) LN.requestPermissions().catch(() => { }); }
+      else if (Notify.webOk && 'Notification' in window && Notification.permission === 'default') Notify.allow();
+      Notify.stamp();
       toast(v ? `Reminder after ${v} days away` : 'Reminders off');
     }
     $$(`[data-a="setv"][data-k="${k}"]`).forEach(b => b.classList.toggle('on', b === el));
@@ -6357,7 +6375,7 @@ const Actions = {
   lyrmode(el, d) { S.settings.lyrMode = d.m; save(); renderLyrics(); if (d.m === 'en') lyrTranslate(); },
   skipb2() { Player.seek(Player.el.currentTime - skipSecs(-1)); }, skipf2() { Player.seek(Player.el.currentTime + skipSecs(1)); },
   keys() { showKeys(); },
-  streaktap(el) { const now = Date.now(); if (now - streakTapAt < 420) { streakTapAt = 0; const b = el && el.closest ? el.closest('.streak') : document.querySelector('.streak'); if (b) { b.classList.remove('lit'); void b.offsetWidth; b.classList.add('lit'); setTimeout(() => b.classList.remove('lit'), 2600); } Actions.streakdisco(); } else streakTapAt = now; },
+  streaktap(el) { const now = Date.now(); if (now - streakTapAt < 520) { streakTapAt = 0; streakCelebrate(el, true); Eggs.found('streak'); } else streakTapAt = now; },
   streakdisco() {
     if (document.getElementById('confetti')) return; feedback('done');
     const c = document.createElement('canvas'); c.id = 'confetti'; document.body.appendChild(c);
@@ -6432,6 +6450,8 @@ const Actions = {
     if (!v) { if (i) { i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake'); i.focus(); } return; }
     const first = needName; S.settings.name = v; needName = false; save(); closeSheet();
     toast(first ? `Nice to meet you, ${v}!` : 'Name updated'); const e = cv(); if (e.v === 'home' || e.v === 'settings') softRender();
+    if (first) Notify.offer(1800);
+    else { const p = Tour.pageOf(cv()); if (p) Tour.onPage(p); }
   },
   noinstall() { S.noInstall = 1; save(); softRender(); },
   eqreset() { Object.assign(S.settings, { eq: PRESETS.Flat.slice(), eqPreset: 'Flat', eqPre: 0, eqBass: 0, eqTreble: 0, eqLoud: false, eqWidth: 1, eqBoost: 0 }); save(); Player.applyEq(); setHTML($('#eqbox'), eqInner()); toast('Equalizer reset'); },
@@ -6617,7 +6637,7 @@ document.addEventListener('keydown', e => {
   const tg = e.target;
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (sheetOpen) closeSheet(); if (npOpen) closeNP(); Actions.gosearch(); return; }
   if (tg.matches && tg.matches('input,textarea,select')) {
-    if (tg.id === 'sq' && e.key === 'Enter') { clearTimeout(sDeb); runSearch(cv()); saveSearch(tg.value); tg.blur(); }
+    if (tg.id === 'sq' && e.key === 'Enter') { clearTimeout(sDeb); runSearch(cv()); saveSearch(tg.value); tg.blur(); try { Eggs.search(tg.value); } catch (err) { } }
     if (tg.id === 'askin' && e.key === 'Enter') Actions.asko();
     if (tg.id === 'nmin' && e.key === 'Enter') Actions.nmsave();
     if (tg.type !== 'range') return;
@@ -6854,6 +6874,7 @@ function init() {
   setTimeout(() => idle(() => { Audius.discover(); Mirrors.load(); IT.probe(); Promise.all([loadSiteConfig(), loadBackupSources()]).then(() => Src.warm()).catch(() => { }); }), 1200);
   addEventListener('online', () => { JSA.reset(); setTimeout(() => Src.warm().catch(() => { }), 1500); });
   setTimeout(() => Health.recheck(true).catch(() => { }), 12000);   // once per start: re-test every route that was down
+  Notify.detect().then(() => { if (S.settings.langs && String(S.settings.name || '').trim()) Notify.offer(3500); if (Notify.webOk) Notify.stamp(); });
   if (!S.settings.langs) setTimeout(() => { if (!S.settings.langs && !sheetOpen) langPicker(true); }, 600);
   else if (!String(S.settings.name || '').trim()) setTimeout(() => { if (!String(S.settings.name || '').trim()) { if (sheetOpen) needName = true; else nameSheet(true); } }, /[?&](play|pl|share|text|url)=/.test(location.search) ? 6000 : 1500);
   Server.detect().then(ok => { if (!DIRECT() && (S.settings.ytPlayer || S.settings.engine === 'player')) setTimeout(() => Embed.ensure().catch(() => { }), 2500); if (ok) { IT.ok = null; softRender(); } });
@@ -6864,6 +6885,372 @@ function init() {
   window.TuneTune = { version: VER, engine: () => (IT.ok ? 'direct' : 'mirrors') };
   if (window.__TT_TEST__) window.TuneTune._ = { Saavn, Sing, Wrap, addHistory, softRender, openNP, YT, trackMenu, Tuner, tabOrder, setFilter, actionSheet, CAN: { CAN_TORCH, CAN_BUZZ }, FLAGS: { RELAYS_ON, WORKERS_ON, EQ_OFF_ON_CLOSE, SHOW_SERVER_URLS }, hiddenTag, notBlocked, randomAlbum, Focus, Mixes, karaokeOn, karaokeToggle, offlinePods, offlineSheet, exportData, importBackup, Use, Health, HEDGE_MS, BK, loadBackupSources, rowDl, Pod, go, Marquee, UI, podSave, podProg, rowHTML, dlProgress, sleepMenu, Src, CFG, ytWebSearch, srcInfo, Native, JSA, DES, Saavn, Player, Streams, Mirrors, IT, YT, S, nav, cv, Actions, itShelves, mem, Embed, MirrorHealth, download, share, probeAudio, qInfo, sharePlaylist, SvC, translit, Deck, SITE, Offline, landCheck, Party, offlineList, playOffline, offlineSheet, JS_RELAYS, SAAVN_DEFAULT, PIPED_DEFAULT, INV_DEFAULT, loadSiteConfig, Pre, deviceLangs, langSuggest, eqName, eqPins, Haptic, rtags: () => rtags(), podCats: () => podCats(), lyrSet: r => { lyrState = { id: Player.cur && Player.cur.id, ...r }; renderLyrics(); } };
 }
+
+/* =====================================================================================================
+   v1.1 extras — page tours, hidden surprises, the streak celebration and early notification permission.
+   Everything here is self-contained: to change a tour's wording, edit TOURS below; to add an easter egg,
+   add it to EGGS and call Eggs.found('<key>') where it happens.
+   ===================================================================================================== */
+I.bell = svg(P('M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4L6 16zM10 21h4', 1.9));
+
+/* ---------- page tours: “Want a quick tour?” the first time you reach a page ---------- */
+// sel = where to point (the first one that is on screen is used; steps whose feature isn't on screen are skipped)
+const TOURS = {
+  home: { name: 'Home', steps: [
+    { sel: '#view .lt', t: 'Welcome to Tune Tune 👋', d: 'Free music in 40+ languages — no ads, no account, no sign-up. Here’s a quick look around.' },
+    { sel: '#view .streak', t: 'Your daily streak 🔥', d: 'Listen for an hour a day to build a streak. Psst — try double-tapping it.' },
+    { sel: '#view .chip[data-a=langs], #view .chip[data-a=lang]', t: 'Your languages', d: 'Home fills with hits in the languages you pick. Tap “Languages” to add more.' },
+    { sel: '#view .sec-h', t: 'Made for you', d: 'Quick picks, mixes and Continue listening learn from what you play — the more you listen, the better they get.' },
+    { sel: '#view [data-a=mood]', t: 'Moods & moments', d: 'One tap for Chill, Workout, Focus, Sleep and more — fresh songs every time.' },
+    { sel: '#mini', t: 'The mini player', d: 'Tap it to open Now Playing. Swipe it left or right to change songs.' },
+    { sel: '.tab[data-tab=search]', t: 'Search everything', d: 'Songs, albums, artists, podcasts and live radio — all in one search.' },
+    { sel: '#view .nb [data-v=settings], .tset', t: 'Settings', d: 'Sound quality, equalizer, themes, offline and music sources. Replay these tours from Settings → About.' },
+  ] },
+  songs: { name: 'Songs', steps: [
+    { sel: '#sgq', t: 'Find any song', d: 'Search songs, artists and playlists right here.' },
+    { sel: '#view .cont-go', t: 'Continue listening', d: 'Pick up exactly where you stopped — even after closing the app.' },
+    { sel: '#view .card[data-a=play]', t: 'Recently played', d: 'Everything you played. Open “See All” and tap − to remove a song.' },
+    { sel: '#view [data-a=newartistmix]', t: 'Artist mixes', d: 'Pick a few artists and get a mix that refreshes itself with their newest songs.' },
+    { sel: '#view [data-a=chart]', t: 'Charts', d: 'What India and the world are playing right now.' },
+  ] },
+  search: { name: 'Search', steps: [
+    { sel: '#sq', t: 'One search for everything', d: 'Results like YouTube Music, sound like JioSaavn — songs, artists, albums, podcasts and radio.' },
+    { sel: '#view .smic', t: 'Voice search', d: 'Tap the mic and say a song — or a vibe, like “rainy day Tamil songs”.' },
+    { sel: '#view .yt-sw', t: 'Include YouTube', d: 'Switch on to add YouTube videos and covers to your results. They show on Home only while it’s on.' },
+    { sel: '#view [data-a=chart]', t: 'Charts', d: 'Top songs in India, around the world, and what’s going viral.' },
+    { sel: '#view [data-a=lang]', t: '40 languages', d: 'From Hindi and Tamil to Korean, Spanish and Arabic — tap one to explore.' },
+    { sel: '#view [data-a=mood]', t: 'Moods & genres', d: 'Not sure what to play? Pick a mood and let the music find you.' },
+  ] },
+  podcasts: { name: 'Podcasts', steps: [
+    { sel: '#pq', t: 'Find any show', d: 'Millions of free podcasts — search by name or topic.' },
+    { sel: '#view [data-a=newshowmix]', t: 'Show mixes', d: 'New episodes from the shows you pick, gathered into one playlist automatically.' },
+    { sel: '#view [data-a=podcat]', t: 'Browse categories', d: 'Comedy, news, true crime, business and more.' },
+  ] },
+  library: { name: 'Library', steps: [
+    { sel: '#view [data-k=liked]', t: 'Favorite songs', d: 'Tap ♥ on any song and it lands here.' },
+    { sel: '#view [data-k=downloads]', t: 'Downloads', d: 'Save songs to play with no internet — on flights, in the metro, anywhere.' },
+    { sel: '#view [data-k=offline]', t: 'Offline Mix', d: 'Songs you play are saved automatically, so there’s always music — even offline.' },
+    { sel: '#view [data-k=locals]', t: 'On This Device', d: 'Play your own music files. They never leave your device.' },
+    { sel: '#view [data-k=history]', t: 'Recently Played', d: 'Every song you played. Tap − next to a song to remove it.' },
+    { sel: '#view [data-k=replay]', t: 'Your Replay', d: 'Your top songs, artists and listening minutes — your own year in music.' },
+    { sel: '#view [data-a=importpl]', t: 'Bring your playlists', d: 'Paste a YouTube or YouTube Music playlist link to import it.' },
+  ] },
+  settings: { name: 'Settings', steps: [
+    { sel: '#view [data-v=settings][data-k=audio]', t: 'Music & Audio', d: 'Streaming quality, equalizer, crossfade, gapless playback and autoplay.' },
+    { sel: '#view [data-v=settings][data-k=sources]', t: 'Music sources', d: 'Tune Tune checks 150+ free sources and uses the fastest one by itself. Test them here any time.' },
+    { sel: '#view [data-v=settings][data-k=look]', t: 'Appearance', d: 'Light or dark, accent colours, animations and text size.' },
+    { sel: '#view [data-v=settings][data-k=storage]', t: 'Storage & Offline', d: 'Downloads, the automatic Offline Mix and how much space they use.' },
+    { sel: '#view [data-v=settings][data-k=about]', t: 'About', d: 'Replay these tours — and see how many hidden surprises you’ve found 🥚' },
+  ] },
+  np: { name: 'Now Playing', steps: [
+    { sel: '#np-deck', t: 'Swipe the artwork', d: 'Swipe left or right to change songs. Tap the video button to watch the music video.' },
+    { sel: '#np-party', t: 'Party Mode 🪩', d: 'Disco lights, lasers and waves that dance to the beat. Dim the lights and tap it.' },
+    { sel: '#np-like', t: 'Favorite', d: 'Keep songs you love in Library → Favorite Songs.' },
+    { sel: '#np-blyr', t: 'Lyrics & Sing Along', d: 'Lyrics that follow the song — translate them or go full-screen karaoke.' },
+    { sel: '#np-btimer', t: 'Sleep timer', d: 'The music fades out gently and stops when you drift off.' },
+    { sel: '#np-bcast', t: 'Cast', d: 'Send the music to your TV or speaker.' },
+    { sel: '#np-bq', t: 'Up next', d: 'See and reorder what plays next. Autoplay keeps similar songs coming.' },
+    { sel: '#np [data-a=npmore]', t: 'Everything else', d: 'Equalizer, speed, crossfade, download, share, Car Mode and more.' },
+  ] },
+};
+const Tour = {
+  on: null, i: 0, list: [], askT: 0, tries: 0,
+  seen(p) { return !!(S.tours && (S.tours.off || S.tours[p])); },
+  mark(p, v) { if (!S.tours || typeof S.tours !== 'object') S.tours = {}; S.tours[p] = v || 1; save(); },
+  pageOf(e) {
+    if (!e) return '';
+    if (e.v === 'settings' && !e.k) return 'settings';
+    return TOURS[e.v] && e.v !== 'np' && nav.stacks[nav.tab] && nav.stacks[nav.tab].length === 1 ? e.v : '';
+  },
+  vis(sel) {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden') return el;
+    }
+    // not on screen yet but in the page (further down) — still fine, we scroll to it
+    for (const el of document.querySelectorAll(sel)) { const r = el.getBoundingClientRect(); if (r.width > 4 && r.height > 4) return el; }
+    return null;
+  },
+  stepsFor(p) { const T = TOURS[p]; return T ? T.steps.filter(s => this.vis(s.sel)) : []; },
+  busy() { return document.hidden || sheetOpen || Party.on || !!document.getElementById('drive') || document.body.classList.contains('wrap-open') || (window.Sing && Sing.on) || !S.settings.langs || !String(S.settings.name || '').trim(); },
+  here(p) { return p === 'np' ? npOpen : !npOpen && this.pageOf(cv()) === p; },
+  onPage(p) {
+    if (!p || this.on || this.seen(p)) return;
+    clearTimeout(this.askT); this.tries = 0;
+    const tryAsk = () => {
+      if (this.on || this.seen(p) || !this.here(p)) return;
+      if (this.busy() || $('#tourask')) { if (++this.tries < 20) this.askT = setTimeout(tryAsk, 2000); return; }
+      if (this.stepsFor(p).length < 2) return;
+      this.ask(p);
+    };
+    this.askT = setTimeout(tryAsk, p === 'np' ? 1400 : 1100);
+  },
+  ask(p) {
+    const T = TOURS[p]; const old = $('#tourask'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'tourask'; d.className = 'tourask' + (p === 'np' ? ' np' : ''); d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Page tour');
+    d.innerHTML = `<span class="ta-ic">${I.sparkle}</span><div class="ta-t"><b>${p === 'home' ? 'New here? Want a quick tour?' : `See what ${esc(T.name)} can do?`}</b><span>${this.stepsFor(p).length} quick tips · about 20 seconds</span></div>
+      <button class="fb" data-a="tourno" data-p="${p}">Later</button><button class="fb pri" data-a="tourgo" data-p="${p}">Show me</button>`;
+    document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('on'));
+    clearTimeout(this.hideT); this.hideT = setTimeout(() => { if ($('#tourask') === d) this.dismissAsk(p, true); }, 14000);
+  },
+  dismissAsk(p, quiet) { const d = $('#tourask'); if (d) { d.classList.remove('on'); setTimeout(() => d.remove(), 300); } if (p) this.mark(p, 'later'); if (!quiet && !S.tourTip) { S.tourTip = 1; save(); toast('You can take the tours any time from Settings → About'); } },
+  start(p) {
+    this.dismissAsk(null, true); const list = this.stepsFor(p); if (!list.length) return;
+    this.end(true); this.on = p; this.list = list; this.i = 0; this.mark(p, 'done');
+    const o = document.createElement('div'); o.id = 'tour'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', TOURS[p].name + ' tour');
+    o.innerHTML = `<div class="tour-hit" data-a="tournext"></div><div class="tour-hole"></div><div class="tour-tip" aria-live="polite"></div>`;
+    document.body.appendChild(o); requestAnimationFrame(() => o.classList.add('on'));
+    this.show(0);
+  },
+  show(i) {
+    if (!this.on) return;
+    if (i < 0) i = 0;
+    if (i >= this.list.length) return this.end(false, true);
+    this.i = i; const s = this.list[i], el = this.vis(s.sel);
+    if (!el) return this.show(i + 1);
+    const v = $('#view');
+    if (v && v.contains(el)) { try { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: S.settings.motion !== false ? 'smooth' : 'auto' }); } catch (e) { el.scrollIntoView(); } }
+    const tip = $('#tour .tour-tip'); if (!tip) return;
+    const n = this.list.length, last = i === n - 1;
+    tip.innerHTML = `<div class="tt-top"><span class="tt-n">${i + 1} of ${n}</span><span class="tt-dots">${this.list.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'was' : ''}"></i>`).join('')}</span></div>
+      <b class="tt-t">${esc(s.t)}</b><p class="tt-d">${esc(s.d)}</p>
+      <div class="tt-b"><button class="tt-skip" data-a="tourend">${last ? '' : 'Skip'}</button><span class="tt-sp"></span>${i ? `<button class="fb" data-a="tourback">Back</button>` : ''}<button class="fb pri" data-a="tournext">${last ? 'Done' : 'Next'}</button></div>`;
+    tip.classList.remove('in'); void tip.offsetWidth; tip.classList.add('in');
+    this.el = el; this.place(); clearTimeout(this.pt); this.pt = setTimeout(() => this.place(), 420);   // again once the page has scrolled
+    feedback('tick');
+  },
+  place() {
+    const o = $('#tour'); if (!o || !this.el || !this.el.isConnected) return;
+    const hole = o.querySelector('.tour-hole'), tip = o.querySelector('.tour-tip');
+    const r = this.el.getBoundingClientRect(), pad = 6, W = innerWidth, H = innerHeight;
+    const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad), w = Math.min(W - 8, r.width + pad * 2), h = Math.min(H - 8, r.height + pad * 2);
+    Object.assign(hole.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', borderRadius: Math.min(18, h / 2) + 'px' });
+    const tw = Math.min(340, W - 24); tip.style.width = tw + 'px';
+    const th = tip.offsetHeight || 170, gap = 14, sat = 12;
+    let ty; if (y + h + gap + th < H - 12) ty = y + h + gap; else if (y - gap - th > sat) ty = y - gap - th; else ty = Math.max(sat, Math.min(H - th - 12, H / 2 - th / 2));
+    let tx = x + w / 2 - tw / 2; tx = Math.max(12, Math.min(W - tw - 12, tx));
+    tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+    tip.style.setProperty('--ax', Math.max(18, Math.min(tw - 18, x + w / 2 - tx)) + 'px');
+    tip.classList.toggle('up', ty < y); tip.classList.toggle('down', ty > y);
+  },
+  end(silent, done) {
+    clearTimeout(this.pt); const o = $('#tour'), p = this.on; this.on = null; this.el = null;
+    if (o) { o.classList.remove('on'); setTimeout(() => o.remove(), 280); }
+    if (!silent && done && p && !S.tourDone) { S.tourDone = 1; save(); toast('That’s it! Replay tours any time in Settings → About'); }
+  },
+  reset() { S.tours = {}; save(); toast('Tours are back — you’ll be offered one on each page'); },
+};
+addEventListener('resize', () => { if (Tour.on) Tour.place(); });
+addEventListener('popstate', () => { if (Tour.on) Tour.end(true); const a = $('#tourask'); if (a) a.remove(); });
+document.addEventListener('keydown', e => {
+  if (!Tour.on) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); Tour.end(); }
+  else if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); Tour.show(Tour.i + 1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopImmediatePropagation(); Tour.show(Tour.i - 1); }
+}, true);
+
+/* ---------- hidden surprises (easter eggs) ---------- */
+const EGGS = {
+  streak: ['Double-tap your streak', 'Got a streak going? Try double-tapping it on Home.'],
+  logo: ['Tap the logo five times', 'The little logo on Home is ticklish.'],
+  konami: ['The famous cheat code', '↑ ↑ ↓ ↓ ← → ← → B A — on a keyboard, or type “konami” in Search.'],
+  roll: ['Do a barrel roll', 'Some searches do more than search. Try one a pilot would ask for.'],
+  snow: ['Let it snow', 'Search for what Frank Sinatra wished for in winter.'],
+  rainbow: ['Somewhere over the rainbow', 'Search for something colourful.'],
+  me: ['Say my name', 'Search for the app’s own name.'],
+  night: ['Midnight listener', 'Open Tune Tune between midnight and 1 am.'],
+  century: ['Your 100th song', 'Keep listening — something happens at a hundred.'],
+};
+const Eggs = {
+  has(k) { return !!(S.eggs && S.eggs[k]); },
+  count() { return Object.keys(EGGS).filter(k => this.has(k)).length; },
+  found(k, msg) {
+    if (!EGGS[k]) return;
+    const first = !this.has(k);
+    if (first) { if (!S.eggs || typeof S.eggs !== 'object') S.eggs = {}; S.eggs[k] = Date.now(); save(); }
+    if (msg) toast(msg + (first ? `  ·  🥚 ${this.count()} of ${Object.keys(EGGS).length} surprises found` : ''), { ms: 3600 });
+  },
+  hint() { const left = Object.keys(EGGS).filter(k => !this.has(k)); if (!left.length) return toast('You found every surprise 🏆 You’re a true Tune Tuner'); const k = left[Math.floor(Math.random() * left.length)]; toast('Hint: ' + EGGS[k][1], { ms: 5200 }); },
+  // searches with a twist — the normal search still runs
+  search(q) {
+    const s = String(q || '').toLowerCase().replace(/[^a-z ]/g, '').trim();
+    if (!s) return;
+    if (s === 'do a barrel roll' || s === 'barrel roll') return this.roll();
+    if (s === 'let it snow' || s === 'snow') return this.snow();
+    if (s === 'rainbow' || s === 'over the rainbow') return this.rainbow();
+    if (s === 'konami') return this.retro();
+    if (s === 'tune tune' || s === 'tunetune') { this.bounceLogo(); Burst.at(innerWidth / 2, innerHeight * 0.3, 'party'); this.found('me', 'That’s me! 🎶 Thanks for listening'); }
+  },
+  still() { return S.settings.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches; },
+  roll() {
+    const a = $('#app') || document.body; if (this.still()) return this.found('roll', 'Barrel roll! (animations are off, so imagine it 😄)');
+    a.classList.remove('egg-roll'); void a.offsetWidth; a.classList.add('egg-roll'); setTimeout(() => a.classList.remove('egg-roll'), 1300);
+    this.found('roll', 'Wheeee! 🛩️');
+  },
+  rainbow() {
+    const root = document.documentElement, t0 = performance.now();
+    clearInterval(this.rbT); this.rbT = setInterval(() => { const t = (performance.now() - t0) / 1000; if (t > 8) { clearInterval(this.rbT); root.style.setProperty('--accent', S.settings.accent || '#ff375f'); return; } root.style.setProperty('--accent', `hsl(${(t * 90) % 360} 85% 58%)`); }, 60);
+    this.found('rainbow', '🌈 Taste the rainbow — for 8 seconds');
+  },
+  snow() {
+    if ($('#egg-snow')) return; const c = document.createElement('canvas'); c.id = 'egg-snow'; c.className = 'egg-canvas'; document.body.appendChild(c);
+    const g = c.getContext && c.getContext('2d'); if (!g) { c.remove(); return; }
+    const k = Math.min(2, devicePixelRatio || 1), W = c.width = innerWidth * k, H = c.height = innerHeight * k, n = this.still() ? 0 : Math.min(160, Math.round(innerWidth / 5));
+    const fl = Array.from({ length: n }, () => ({ x: Math.random() * W, y: -Math.random() * H, r: (1 + Math.random() * 3) * k, v: (0.6 + Math.random() * 1.4) * k, w: Math.random() * 6.28 }));
+    const t0 = performance.now();
+    // one soft flake drawn once (white with a faint shadow, so it shows on light and dark themes), then stamped
+    const sp = document.createElement('canvas'), S2 = sp.width = sp.height = 32; const sg = sp.getContext('2d');
+    sg.shadowColor = 'rgba(40,60,90,.45)'; sg.shadowBlur = 6; sg.fillStyle = '#fff'; sg.beginPath(); sg.arc(S2 / 2, S2 / 2, 8, 0, 6.29); sg.fill();
+    const step = now => { const t = (now - t0) / 1000; g.clearRect(0, 0, W, H); g.globalAlpha = t > 9 ? Math.max(0, 10 - t) : 0.95;
+      for (const f of fl) { f.y += f.v; f.x += Math.sin(t * 1.3 + f.w) * 0.6 * k; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } const z = f.r * 4; g.drawImage(sp, f.x - z / 2, f.y - z / 2, z, z); }
+      if (t < 10) requestAnimationFrame(step); else c.remove(); };
+    requestAnimationFrame(step); this.found('snow', '❄️ Let it snow, let it snow…');
+  },
+  retro() {
+    const h = document.documentElement; h.classList.add('egg-retro'); clearTimeout(this.rT); this.rT = setTimeout(() => h.classList.remove('egg-retro'), 20000);
+    try { const A = window.AudioContext || window.webkitAudioContext; if (A) { const ac = new A(), o = ac.createOscillator(), gn = ac.createGain(); o.type = 'square'; o.connect(gn); gn.connect(ac.destination); gn.gain.value = 0.04; const t = ac.currentTime; [988, 1319].forEach((f, i) => o.frequency.setValueAtTime(f, t + i * 0.08)); o.start(t); o.stop(t + 0.32); setTimeout(() => ac.close(), 600); } } catch (e) { }
+    this.found('konami', '🕹️ Cheat code accepted — retro mode for 20 seconds');
+  },
+  bounceLogo() { const l = Tour.vis('#view .home-logo, #tabs .brand'); if (!l) return; l.classList.remove('egg-spin'); void l.offsetWidth; l.classList.add('egg-spin'); setTimeout(() => l.classList.remove('egg-spin'), 1100); },
+  logoTaps: [],
+  logoTap() {
+    const now = Date.now(); this.logoTaps = this.logoTaps.filter(t => now - t < 1800); this.logoTaps.push(now);
+    if (this.logoTaps.length >= 5) {
+      this.logoTaps = []; this.bounceLogo(); const r = (Tour.vis('#view .home-logo, #tabs .brand') || document.body).getBoundingClientRect();
+      Burst.at(r.left + r.width / 2, r.top + r.height / 2, 'party');
+      this.found('logo', 'Made with ♥ in Chennai by Harsha — Think Different, Be Different');
+    }
+  },
+  night() { const h = new Date().getHours(); if (h === 0) { this.found('night'); return true; } return false; },
+  century() { if (this.has('century')) return; const n = Object.values(S.stats.plays || {}).reduce((a, p) => a + (+(p && p.n) || 0), 0); if (n >= 100) { Burst.at(innerWidth / 2, innerHeight * 0.4, 'party'); this.found('century', '🎉 That’s 100 songs! Thanks for listening with Tune Tune'); } },
+};
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']; let konamiAt = 0;
+document.addEventListener('keydown', e => {
+  const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  const k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  konamiAt = k === KONAMI[konamiAt] ? konamiAt + 1 : (k === KONAMI[0] ? 1 : 0);
+  if (konamiAt === KONAMI.length) { konamiAt = 0; Eggs.retro(); }
+});
+
+/* ---------- Burst: short, tasteful particle bursts (streak embers, celebrations) ---------- */
+const Burst = {
+  at(x, y, kind = 'embers') {
+    if (Eggs.still()) return;
+    const c = document.createElement('canvas'); c.className = 'egg-canvas egg-burst'; document.body.appendChild(c);
+    const g = c.getContext && c.getContext('2d'); if (!g) { c.remove(); return; }
+    const k = Math.min(2, devicePixelRatio || 1), W = c.width = innerWidth * k, H = c.height = innerHeight * k; x *= k; y *= k;
+    const fire = kind === 'embers', cols = fire ? ['#ffd60a', '#ffb340', '#ff9f0a', '#ff6b2c', '#ff375f'] : ['#ff375f', '#ff9f0a', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2'];
+    const n = fire ? 34 : 70, ps = Array.from({ length: n }, (_, i) => {
+      const a = fire ? -Math.PI / 2 + (Math.random() - 0.5) * 1.9 : (i / n) * 6.283 + Math.random() * 0.3, sp = (fire ? 1.6 + Math.random() * 3.4 : 3 + Math.random() * 5) * k;
+      return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: (fire ? 1.2 + Math.random() * 2.4 : 2 + Math.random() * 3) * k, c: cols[i % cols.length], life: 0.9 + Math.random() * 0.8, rot: Math.random() * 6.28 };
+    });
+    const t0 = performance.now(); let last = t0;
+    const step = now => {
+      const dt = Math.min(0.05, (now - last) / 1000), t = (now - t0) / 1000; last = now; g.clearRect(0, 0, W, H);
+      // a soft ring that opens out from the source
+      if (t < 0.6) { g.globalAlpha = (0.6 - t) * 0.9; g.strokeStyle = fire ? '#ff9f0a' : '#ffffff'; g.lineWidth = 2 * k; g.beginPath(); g.arc(x, y, (14 + t * 160) * k, 0, 6.29); g.stroke(); }
+      g.globalCompositeOperation = fire ? 'lighter' : 'source-over';
+      for (const p of ps) {
+        if (t > p.life) continue;
+        p.vx *= 0.985; p.vy = p.vy * 0.985 + (fire ? -1.4 : 6) * dt * k; p.x += p.vx; p.y += p.vy; p.rot += dt * 6;
+        g.globalAlpha = Math.max(0, 1 - t / p.life); g.fillStyle = p.c;
+        if (fire) { g.beginPath(); g.arc(p.x, p.y, p.r * (1 - t / p.life * 0.5), 0, 6.29); g.fill(); }
+        else { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r); g.restore(); }
+      }
+      g.globalCompositeOperation = 'source-over';
+      if (t < 1.8) requestAnimationFrame(step); else c.remove();
+    };
+    requestAnimationFrame(step);
+  },
+};
+
+/* ---------- streak celebration: a shine, a flame pop and a few rising embers ---------- */
+function streakCelebrate(el, full) {
+  const b = el && el.closest ? el.closest('.streak') : document.querySelector('#view .streak'); if (!b) return;
+  b.classList.remove('lit', 'shine'); void b.offsetWidth; b.classList.add(full ? 'lit' : 'shine');
+  setTimeout(() => b.classList.remove('lit', 'shine'), 1600);
+  if (!full) return;
+  const r = b.getBoundingClientRect(), f = b.querySelector('.fire'), fr = f ? f.getBoundingClientRect() : r;
+  Burst.at(fr.left + fr.width / 2, fr.top + fr.height / 2, 'embers'); feedback('done');
+  const n = streak(), goals = [3, 7, 14, 30, 50, 100, 200, 365], next = goals.find(g => g > n);
+  toast(`🔥 ${n}-day streak${next ? ` — ${next - n} more ${next - n === 1 ? 'day' : 'days'} to ${next}` : ' — legendary!'}`, { ms: 3200 });
+}
+
+/* ---------- notifications: asked once, early, and only where a reminder can really arrive ---------- */
+const Notify = {
+  webOk: false,   // this browser can wake Tune Tune now and then to check (Chrome / Edge, installed app)
+  async detect() {
+    try {
+      if (NATIVE || !('serviceWorker' in navigator) || !('Notification' in window)) return;
+      const reg = await Promise.race([navigator.serviceWorker.ready, sleep(5000).then(() => null)]); if (!reg) return;
+      this.webOk = 'periodicSync' in reg;
+      if (this.webOk && Notification.permission === 'granted') this.arm(reg);
+    } catch (e) { }
+  },
+  can() { return !!(Native.plug('LocalNotifications') || this.webOk); },
+  async granted() {
+    const LN = Native.plug('LocalNotifications');
+    try { if (LN) return (await LN.checkPermissions()).display === 'granted'; } catch (e) { return false; }
+    return 'Notification' in window && Notification.permission === 'granted';
+  },
+  async arm(reg) {
+    try { reg = reg || await navigator.serviceWorker.ready; if (!reg || !reg.periodicSync) return; const st = await navigator.permissions.query({ name: 'periodic-background-sync' }).catch(() => ({ state: 'granted' })); if (st.state === 'denied') return; await reg.periodicSync.register('tt-remind', { minInterval: 12 * 3600e3 }); } catch (e) { }
+  },
+  // the service worker reads this to know when you last listened (web reminders)
+  stamp() {
+    if (NATIVE || !this.webOk || !('caches' in window)) return;
+    const t = (Player.cur && !Player.cur.live) ? Player.cur : (S.history || []).find(x => x && !x.yv);
+    const m = { last: Date.now(), days: Native.remindDays(), name: String(S.settings.name || '').trim(), title: t ? t.title : '', sent: 0 };
+    caches.open('tt-meta').then(c => c.put('./__tt_meta', new Response(JSON.stringify(m), { headers: { 'content-type': 'application/json' } }))).catch(() => { });
+  },
+  async offer(delay = 1600, tries = 0) {
+    if (S.askedNotif || !Native.remindDays()) return;
+    setTimeout(async () => {
+      if (S.askedNotif || !this.can()) return;
+      if (sheetOpen || Tour.on || $('#tourask') || document.hidden || Party.on) { if (tries < 12) this.offer(5000, tries + 1); return; }
+      if (await this.granted()) { S.askedNotif = 1; save(); return; }
+      if ('Notification' in window && !NATIVE && Notification.permission === 'denied') { S.askedNotif = 1; save(); return; }
+      S.askedNotif = 1; save();
+      const d = Native.remindDays();
+      openSheet(`<div class="sg form notif-ask"><span class="na-bell">${I.bell}</span><b class="ft">Never lose your music</b>
+        <p class="fsub">Allow notifications and Tune Tune will send a gentle reminder if you haven’t listened for ${d} days — at most two, never spam. Change it any time in Settings.</p>
+        <div class="fbtns"><button class="fb" data-a="sclose">Not now</button><button class="fb pri" data-a="notifyes">Allow</button></div></div>`);
+    }, delay);
+  },
+  async allow() {
+    closeSheet();
+    const LN = Native.plug('LocalNotifications');
+    try {
+      if (LN) { const r = await LN.requestPermissions(); toast(r.display === 'granted' ? 'Reminders on 🔔' : 'Reminders stay off — you can turn them on in Settings'); return; }
+      if ('Notification' in window) { const p = await Notification.requestPermission(); if (p === 'granted') { await this.arm(); this.stamp(); toast('Reminders on 🔔'); } else toast('Reminders stay off — you can allow them in your browser settings'); }
+    } catch (e) { }
+  },
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) Notify.stamp(); });
+addEventListener('pagehide', () => Notify.stamp());
+
+Object.assign(Actions, {
+  tourgo(el, d) { Tour.start(d.p); },
+  tourno(el, d) { Tour.dismissAsk(d.p); },
+  tournext() { if (Tour.on) Tour.show(Tour.i + 1); },
+  tourback() { if (Tour.on) Tour.show(Tour.i - 1); },
+  tourend() { Tour.end(); },
+  tourstart() {   // Settings → About → “Take the tour of this page” — starts with Home
+    closeSheet(); Tour.reset(); if (nav.tab !== 'home' || nav.stacks.home.length > 1) { nav.stacks.home.length = 1; nav.tab = 'home'; render(); }
+    setTimeout(() => Tour.start('home'), 450);
+  },
+  tourreset() { Tour.reset(); },
+  egghint() { Eggs.hint(); },
+  logotap() { Eggs.logoTap(); },
+  notifyes() { Notify.allow(); },
+  rmhist(el, d) {
+    const L = listOf(d); const t = L && L.tracks[+d.i]; if (!t) return;
+    const row = el.closest('.row'); feedback('tap');
+    if (row && S.settings.motion !== false) { row.style.height = row.offsetHeight + 'px'; void row.offsetWidth; row.classList.add('rm-out'); setTimeout(() => removeHistory(t), 260); }
+    else removeHistory(t);
+  },
+});
+
 try { init(); }
 catch (err) {
   console.error(err);

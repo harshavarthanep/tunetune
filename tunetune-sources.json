@@ -128,6 +128,34 @@
     {
       "name": "yacdn",
       "url": "https://yacdn.org/proxy/{url}"
+    },
+    {
+      "name": "AllOrigins (raw, alt)",
+      "url": "https://api.allorigins.win/raw?charset=UTF-8&url={url}"
+    },
+    {
+      "name": "Hexlet AllOrigins (json)",
+      "url": "https://allorigins.hexlet.app/json?url={url}"
+    },
+    {
+      "name": "CodeTabs (alt)",
+      "url": "https://api.codetabs.com/v1/proxy?quest={url}"
+    },
+    {
+      "name": "CORS.lol (path)",
+      "url": "https://cors.lol/{url}"
+    },
+    {
+      "name": "corsproxy.io (path)",
+      "url": "https://corsproxy.io/{url}"
+    },
+    {
+      "name": "cors.sh demo",
+      "url": "https://proxy.cors.sh/{url}"
+    },
+    {
+      "name": "WhateverOrigin (raw)",
+      "url": "https://whateverorigin.org/raw?url={url}"
     }
   ],
   "saavnServers": [
@@ -148,7 +176,11 @@
     "https://saavan-api-psi.vercel.app/api",
     "https://saavn.dev/api",
     "https://jiosaavn-api-privatecvc.vercel.app",
-    "https://jiosaavn-api-sumit.vercel.app/api"
+    "https://jiosaavn-api-sumit.vercel.app/api",
+    "https://jiosaavn-api-beta.vercel.app/api",
+    "https://saavn-api-alpha.vercel.app/api",
+    "https://jiosaavn-api-ivory.vercel.app/api",
+    "https://jiosaavn-api-nine.vercel.app/api"
   ],
   "piped": [
     "https://pipedapi.kavin.rocks",
@@ -167,7 +199,22 @@
     "https://pipedapi.darkness.services",
     "https://pipedapi.orangenet.cc",
     "https://pipedapi.drgns.space",
-    "https://piped-api.lunar.icu"
+    "https://piped-api.lunar.icu",
+    "https://pipedapi.smnz.de",
+    "https://pipedapi.palveluntarjoaja.eu",
+    "https://pipedapi.ngn.tf",
+    "https://pipedapi.osphost.fi",
+    "https://pipedapi.qdi.fi",
+    "https://piped-api.hostux.net",
+    "https://api-piped.mha.fi",
+    "https://pipedapi.colinslegacy.com",
+    "https://pipedapi.syncpundit.io",
+    "https://pipedapi.in.projectsegfau.lt",
+    "https://pipedapi.us.projectsegfau.lt",
+    "https://pipedapi.moomoo.me",
+    "https://pipedapi.tokhmi.xyz",
+    "https://pipedapi.aeong.one",
+    "https://pipedapi.phoenixthrush.com"
   ],
   "invidious": [
     "https://inv.nadeko.net",
@@ -189,7 +236,32 @@
     "https://invidious.materialio.us",
     "https://iv.datura.network",
     "https://invidious.perennialte.ch",
-    "https://yt.drgnz.club"
+    "https://yt.drgnz.club",
+    "https://invidious.adminforge.de",
+    "https://invidious.fdn.fr",
+    "https://vid.puffyan.us",
+    "https://invidious.slipfox.xyz",
+    "https://invidious.flokinet.to",
+    "https://invidious.private.coffee",
+    "https://iv.nboeck.de",
+    "https://invidious.einfachzocken.eu",
+    "https://invidious.reallyaweso.me",
+    "https://inv.us.projectsegfau.lt",
+    "https://invidious.drgns.space",
+    "https://invidious.0011.lt",
+    "https://invidious.io.lol",
+    "https://invidious.weblibre.org",
+    "https://inv.zzls.xyz",
+    "https://invidious.qwik.space",
+    "https://iv.nowhere.moe",
+    "https://invidious.darkness.services",
+    "https://invidious.no-logs.com",
+    "https://invidious.dhusch.de",
+    "https://inv.odyssey346.dev",
+    "https://invidious.snopyta.org",
+    "https://inv.bp.projectsegfau.lt",
+    "https://invidious.baczek.me",
+    "https://invidious.namazso.eu"
   ],
   "backupServers": [
     {

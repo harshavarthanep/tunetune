@@ -56,11 +56,28 @@ Free sources (public relays, free JioSaavn servers, Piped / Invidious mirrors, A
 *Test music sources* shows the same free routes whichever way the switches are set.
 
 ## About 100 free sources
-`tunetune-sources.json` lists ~90 free routes (relays, JioSaavn servers, YouTube mirrors) on top of the ones built
+`tunetune-sources.json` lists ~140 free routes (relays, JioSaavn servers, YouTube mirrors) on top of the ones built
 into `app.js`, and the app also picks up new YouTube mirrors from the public instance lists by itself. Only a few are
 asked at a time — the one that answered last goes first — and dead ones are remembered and skipped, so a long list
 doesn't slow anything down. When a free JioSaavn server can't be reached straight from the browser, the app asks it
 through a free relay instead.
+
+## Page tours, surprises and reminders
+* **Tours** — the first time someone reaches Home, Songs, Search, Podcasts, Library, Settings or Now Playing, a small card asks
+  *“Want a quick tour?”*. *Show me* highlights each feature in turn. Replay them from **Settings → About → Take the tour**.
+  To change the wording or add a step, edit `TOURS` in `app.js` (each step = what to point at + title + text).
+* **Hidden surprises** — 9 easter eggs (Settings → About → Hidden surprises shows how many you've found and gives hints).
+  They live in `EGGS` / `Eggs` in `app.js`.
+* **Reminders** — right after setup, Tune Tune asks once for notification permission, then sends at most two gentle
+  reminders if nobody listened for 3 days (change it in Settings: Off / 3 / 7 / 14 days). Works in the Android app,
+  the desktop apps, and in Chrome / Edge when Tune Tune is installed (Android, Windows, Mac, Linux).
+  iPhone/iPad home-screen apps can't schedule reminders without a push server, so they're not asked.
+
+## Updating later (no maintenance needed)
+* Dead free sources are skipped and re-checked by themselves — nothing to clean up.
+* To add sources: put them in `tunetune-sources.json` (relays, saavnServers, piped, invidious) and upload that one file.
+* To switch your own servers off: `RELAYS_ON` / `WORKERS_ON` at the top of `app.js`.
+* After changing `app.js`, upload it and run **Actions → Build apps** to rebuild every app.
 
 ## Mixes, karaoke and customising
 * **Artist & show mixes** — on any artist or podcast show page tap the mix button. Mixes update themselves, can be
