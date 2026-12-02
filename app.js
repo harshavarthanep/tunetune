@@ -30,8 +30,8 @@ const BUILT_IN_SERVER = '';
    EQ_OFF_ON_CLOSE  true  → the equalizer switches itself off whenever the app is closed and opened again;
                             people turn it on again inside the equalizer when they want it
                     false → the equalizer stays on until the person turns it off */
-const RELAYS_ON = false;
-const WORKERS_ON = false;
+const RELAYS_ON = true;
+const WORKERS_ON = true;
 const SHOW_SERVER_URLS = false;
 const EQ_OFF_ON_CLOSE = true;
 const named = (name, host) => (SHOW_SERVER_URLS && host ? `${name} (${host})` : name);
@@ -43,6 +43,7 @@ const TAGLINE = 'YouTube Music-style search · JioSaavn-quality sound · Apple M
 const KEY = 'tunetune.v1';
 const YEAR = new Date().getFullYear();
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (IS_IOS) document.documentElement.classList.add('ios');   // iPhone / iPad: lighter effects that Safari draws without flicker
 const IS_CAP = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 const IS_DESKTOP = !!window.ttDesktop;
 const NATIVE = IS_CAP || IS_DESKTOP;
@@ -193,6 +194,8 @@ const I = {
   next: svg(`<path d="${NEXT_D}"/>`),
   prev: svg(`<g transform="matrix(-1 0 0 1 24 0)"><path d="${NEXT_D}"/></g>`),
   shuffle: svg(P('M3 7h3.5c2 0 3.2 1 4.3 2.8l2.4 4.4C14.3 16 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4C15 7.5 16 7 17.5 7H21M18 4l3 3-3 3M18 14l3 3-3 3')),
+  // Smart Shuffle: the shuffle arrows with a little spark — it mixes in new songs you might like
+  shuffleSmart: svg(P('M2.5 7h3.2c2 0 3.1 1 4.2 2.8l2.3 4.4C13.3 16 14.5 17 16.4 17H21M2.5 17h3.2c1.4 0 2.3-.5 3.1-1.4M18 14l3 3-3 3', 1.9) + '<path d="M17.5 2.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor"/>'),
   repeat: svg(P(REP_D)),
   repeat1: svg(P(REP_D) + P('M10.8 10.6l1.6-1.1v5', 1.8)),
   heart: svg(P('M12 20.3s-7.4-4.5-9.3-9C1.4 8.1 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 5.6 3.6 4.3 6.8-1.9 4.5-9.3 9-9.3 9z', 1.9)),
@@ -1902,7 +1905,7 @@ const Embed = {
 const Pod = {
   jp(url) { return jsonp(url, 12000, 'itunes'); },
   big: u => String(u || '').replace(/\/\d+x\d+(bb)?\.(jpg|png|webp)/, '/600x600bb.jpg'),
-  show(r) { return { kind: 'podcast', id: String(r.collectionId || r.id), title: r.collectionName || r.name || r.trackName || 'Podcast', sub: r.artistName || '', art: this.big(r.artworkUrl600 || r.artworkUrl100 || ''), genre: r.primaryGenreName || '', source: 'pod' }; },
+  show(r) { return { kind: 'podcast', id: String(r.collectionId || r.id), title: r.collectionName || r.name || r.trackName || 'Podcast', sub: r.artistName || '', art: this.big(r.artworkUrl600 || r.artworkUrl100 || ''), genre: r.primaryGenreName || '', feed: r.feedUrl || '', source: 'pod' }; },
   ep(e, show) {
     return { id: 'pd:' + e.trackId, source: 'podcast', sid: String(e.trackId), podId: String(e.collectionId || (show && show.id) || ''), title: e.trackName || 'Episode', artist: e.collectionName || (show && show.title) || '',
       art: e.artworkUrl160 || (show && show.art) || '', artLarge: e.artworkUrl600 || (show && show.art) || '', url: e.episodeUrl, duration: Math.round((e.trackTimeMillis || 0) / 1000),
@@ -1928,10 +1931,59 @@ const Pod = {
       const res = j.results || [];
       const sr = res.find(r => r.kind === 'podcast' || r.wrapperType === 'track') || null;
       const show = sr ? this.show(sr) : { kind: 'podcast', id, title: '', art: '', source: 'pod' };
-      const eps = res.filter(r => r.wrapperType === 'podcastEpisode' || r.kind === 'podcast-episode').map(e => this.ep(e, show)).filter(e => e.url);
+      let eps = res.filter(r => r.wrapperType === 'podcastEpisode' || r.kind === 'podcast-episode').map(e => this.ep(e, show)).filter(e => e.url);
+      // Apple's copy of a show can be months or years behind (and stops at 200 episodes). The show's own feed is
+      // always current — the same one Spotify and every other app read — so it's merged in when it can be fetched.
       eps.sort((a, b) => b.date.localeCompare(a.date));
-      return { show, eps };
+      const out = { show, eps };
+      if (show.feed) {
+        // waits a moment for the feed; a slow one still lands, and the open show page refreshes when it does
+        const got = this.rss(show.feed, show).then(f => {
+          const m = this.merge(out.eps, f); m.sort((a, b) => b.date.localeCompare(a.date));
+          const grew = m.length !== out.eps.length || (m[0] && out.eps[0] && m[0].date !== out.eps[0].date);
+          out.eps = m; return grew;
+        }).catch(e => { warn('feed', e); return false; });
+        const quick = await Promise.race([got, sleep(2500).then(() => null)]);
+        if (quick === null) got.then(grew => { const e = cv(); if (grew && e && e.c && e.c.id === id && !npOpen) softRender(); });
+      }
+      return out;
     });
+  },
+  async rss(feed, show) {
+    const isFeed = t => /<(rss|channel|feed)[\s>]/i.test(t) && /<item[\s>]/i.test(t);
+    let xml = '';
+    try { const r = await fetchT(feed, {}, 12000); if (r.ok) { const t = await r.text(); if (isFeed(t)) xml = t; } } catch (e) { }   // apps, and feeds that allow it
+    if (!xml) xml = await JSA.text(feed, isFeed);   // everything else through a free relay
+    const doc = new DOMParser().parseFromString(xml, 'text/xml');
+    const tx = (el, sel) => { const n = el.getElementsByTagName(sel)[0]; return n ? (n.textContent || '').trim() : ''; };
+    const dur = v => { if (!v) return 0; if (/^\d+$/.test(v)) return +v; const p = v.split(':').map(Number); return p.reduce((a, x) => a * 60 + (x || 0), 0); };
+    const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+    const chImg = (doc.getElementsByTagName('itunes:image')[0] || {}).getAttribute ? doc.getElementsByTagName('itunes:image')[0].getAttribute('href') : '';
+    return [...doc.getElementsByTagName('item')].slice(0, 400).map(it => {
+      const enc0 = it.getElementsByTagName('enclosure')[0], url = enc0 ? enc0.getAttribute('url') : '';
+      if (!url) return null;
+      const d = Date.parse(tx(it, 'pubDate')), img = it.getElementsByTagName('itunes:image')[0];
+      const key = tx(it, 'guid') || url;
+      return { id: 'pr:' + show.id + ':' + hash(key), source: 'podcast', sid: hash(key), podId: show.id, title: tx(it, 'title') || 'Episode', artist: show.title || '',
+        art: (img && img.getAttribute('href')) || show.art || chImg || '', artLarge: (img && img.getAttribute('href')) || show.art || chImg || '', url: url.replace(/^http:\/\//, 'https://'),
+        duration: dur(tx(it, 'itunes:duration')), date: isNaN(d) ? '' : new Date(d).toISOString().slice(0, 10),
+        desc: (tx(it, 'description') || tx(it, 'itunes:summary')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 700), _t: tx(it, 'title') };
+    }).filter(Boolean);
+  },
+  // the feed's episodes join Apple's: an episode both have keeps Apple's id (so your progress and downloads stay put)
+  merge(apple, feed) {
+    if (!feed.length) return apple;
+    const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9\u0080-\uffff]+/g, '');
+    const byUrl = new Map(apple.map(e => [String(e.url).replace(/^https?:\/\//, '').split('?')[0], e])), byTitle = new Map(apple.map(e => [norm(e.title) + '|' + e.date, e]));
+    const used = new Set(), out = [];
+    for (const f of feed) {
+      const a = byUrl.get(String(f.url).replace(/^https?:\/\//, '').split('?')[0]) || byTitle.get(norm(f.title) + '|' + f.date);
+      if (a) { used.add(a.id); out.push({ ...f, id: a.id, sid: a.sid, art: a.art || f.art, artLarge: a.artLarge || f.artLarge, duration: f.duration || a.duration, desc: a.desc || f.desc }); }
+      else out.push(f);
+    }
+    for (const a of apple) if (!used.has(a.id)) out.push(a);
+    out.forEach(x => delete x._t);
+    return out;
   },
 };
 const podProg = id => S.pod.prog[id];
@@ -2942,7 +2994,9 @@ const UI = {
     const now = Date.now(); if (now - this.lastPos > 1000) { this.lastPos = now; Player.posState(); }
   },
   modes() {
-    $('#np-shuf').classList.toggle('on', Player.shuffle); $('#np-shuf').classList.toggle('smart', !!Player.smart); $('#np-shuf').setAttribute('aria-label', Player.smart ? 'Smart Shuffle' : 'Shuffle');
+    const sh = $('#np-shuf'); sh.classList.toggle('on', Player.shuffle); sh.classList.toggle('smart', !!Player.smart); sh.setAttribute('aria-label', Player.smart ? 'Smart Shuffle — on' : Player.shuffle ? 'Shuffle on — tap for Smart Shuffle' : 'Shuffle');
+    sh.innerHTML = Player.smart ? I.shuffleSmart : I.shuffle;
+    const dv = $('#dv-shuf'); if (dv) { dv.classList.toggle('on', Player.shuffle); dv.innerHTML = Player.smart ? I.shuffleSmart : I.shuffle; }
     const r = $('#np-rep'); r.classList.toggle('on', Player.repeat !== 'off'); r.innerHTML = Player.repeat === 'one' ? I.repeat1 : I.repeat;
   },
   rows() {
@@ -3203,7 +3257,7 @@ function buildShell() {
     `<button class="tab tset" data-a="go" data-v="settings">${I.gear}<span>Settings</span></button>`;
   $('#mini').innerHTML = `<span class="m-aw"><img class="m-art" id="m-art" alt=""><span class="m-ring"></span></span><div class="m-txt"><div class="m-t" id="m-t">Not Playing</div><span class="dlbadge" id="m-dl">${I.dlok}</span><div class="m-s" id="m-s"></div></div>
     <span class="m-time" id="m-time"></span>
-    <button class="ib m-prev" data-a="prev" aria-label="Previous">${I.prev}</button>
+    <button class="ib m-pv" data-a="prev" aria-label="Previous">${I.prev}</button>
     <button class="ib" id="m-pp" data-a="toggle" aria-label="Play">${I.play}</button>
     <button class="ib" data-a="next" aria-label="Next">${I.next}</button><div class="m-prog" id="m-prog"></div>`;
   const v0 = Math.round((S.settings.volume == null ? 1 : S.settings.volume) * 100);
@@ -3462,13 +3516,13 @@ function renderQueue() {
   const heart = t => t.live ? '' : `<button class="np-ib qlike ${isLiked(t.id) ? 'lk' : ''}" data-a="qlike" data-id="${esc(t.id)}" aria-label="${isLiked(t.id) ? 'Remove from favorites' : 'Add to favorites'}">${isLiked(t.id) ? I.heartFill : I.heart}</button>`;
   box.innerHTML = `${prev.length ? `<div class="q-h qprev-h"><div><b>Previously Played</b><small>${plural(prev.length, word(prev))} · tap one to play it again</small></div></div>
     <div id="qprev">${prev.map((t, k) => { const qi = pOff + k; return `<div class="qrow qprev" data-a="qjump" data-q="${qi}" role="button" tabindex="0"><img src="${esc(artOf(t))}" alt="" class="${t.live ? 'logo' : ''}" loading="lazy">
-      <div class="qt"><div>${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div>${heart(t)}</div>`; }).join('')}</div>` : ''}
+      <div class="qt"><div>${esc(t.title)}</div><div class="s">${esc(t.artist)}</div></div>${heart(t)}<button class="np-ib qx" data-a="qrm" data-q="${qi}" aria-label="Remove ${esc(t.title)} from Previously Played">${I.minus}</button></div>`; }).join('')}</div>` : ''}
     <div class="q-h qnow-h"><div><b>Now Playing</b></div></div>
     <div class="qrow qcur"><span class="qart"><img src="${esc(artOf(c))}" alt="" class="${c.live ? 'logo' : ''}"><span class="eqbars ${Player.loaded && !Player.el.paused ? '' : 'paused'}"><i></i><i></i><i></i></span></span>
       <div class="qt"><div>${esc(c.title)}</div><div class="s">${esc(c.artist)}</div></div>${heart(c)}</div>
     ${c.source === 'podcast' && c.podId ? `<div class="qchips qorder"><span>Next episodes</span><button class="qchip ${S.settings.podOrder !== 'older' ? 'on' : ''}" data-a="podorder" data-x="newer">Newer first</button><button class="qchip ${S.settings.podOrder === 'older' ? 'on' : ''}" data-a="podorder" data-x="older">Older first</button></div>` : ''}
     <div class="qchips">
-      <button class="qchip ${Player.shuffle ? 'on' : ''}" data-a="shuffle">${I.shuffle}Shuffle</button>
+      <button class="qchip ${Player.shuffle ? 'on' : ''} ${Player.smart ? 'smart' : ''}" data-a="shuffle">${Player.smart ? I.shuffleSmart + 'Smart Shuffle' : I.shuffle + 'Shuffle'}</button>
       <button class="qchip ${Player.repeat !== 'off' ? 'on' : ''}" data-a="repeat">${Player.repeat === 'one' ? I.repeat1 : I.repeat}Repeat</button>
       <button class="qchip ${S.settings.autoplay ? 'on' : ''}" data-a="autoplay">${I.infinity}Autoplay</button></div>
     <div class="q-h"><div><b>Playing Next</b><small>${up.length ? plural(up.length, word(up)) : 'Nothing queued'}${Player.from ? ' from ' + esc(Player.from) : ''}</small></div>${up.length ? `<div class="qbtns"><button class="qib" data-a="qsave" aria-label="Save as playlist" title="Save as playlist">${I.pladd}</button><button class="qib" data-a="qclearask" aria-label="Clear Playing Next" title="Clear Playing Next">${I.trash}</button></div>` : ''}</div>
@@ -3751,20 +3805,61 @@ function songInfo(t) {
   openSheet(`<div class="sg"><div class="sh">${`<img src="${esc(artOf(t))}" alt="" class="${t.live ? 'logo' : ''}">`}<div class="sht"><div class="m-t">${esc(t.title)}</div><div class="m-s">${esc(t.artist)}</div></div></div>
     <div class="info">${rows.map(([k, v]) => `<div class="inf"><span>${esc(k)}</span><b class="selectable">${esc(v)}</b></div>`).join('')}</div></div><button class="scancel" data-a="sclose">Done</button>`);
 }
-function voiceSearch() {
-  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R) return toast('Voice search isn’t supported in this browser');
-  const r = new R(); r.lang = navigator.language || 'en-IN'; r.interimResults = false; r.maxAlternatives = 1;
-  toast('Listening…'); buzz();
-  r.onresult = ev => {
-    const q = ((ev.results[0] || [])[0] || {}).transcript || ''; if (!q) return;
+// Voice search: the Android app uses the phone's own speech recogniser (with its familiar popup); browsers use the
+// built-in one (Chrome, Edge, Safari). Where it can't work (the desktop apps, Firefox, or a device whose speech service
+// refuses) the mic is hidden instead of failing — nobody sees “Didn't catch that” for something that never could work.
+const Voice = {
+  on: null,
+  plug() { return Native.plug('SpeechRecognition'); },
+  ok() {
+    if (S.voiceOff) return false;
+    if (this.plug()) return true;
+    if (window.ttDesktop || NATIVE) return false;
+    return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  },
+  mics(on) { $$('[data-a=voice]').forEach(b => b.classList.toggle('listening', !!on)); },
+  off(msg) { S.voiceOff = 1; save(); $$('[data-a=voice]').forEach(b => b.remove()); toast(msg || 'Voice search isn’t available on this device — type to search instead', { ms: 4200 }); },
+  use(q) {
+    q = String(q || '').trim(); if (!q) return toast('Didn’t catch that — tap the mic and try again');
     const d = $('#drive'); if (d) Actions.drivex();
-    if (npOpen) closeNP();
-    setTimeout(() => { switchTab('search'); setTimeout(() => { const i = $('#sq'); if (i) { i.value = q; searchInput(q); } }, 80); }, npOpen ? 400 : 0);
-  };
-  r.onerror = () => toast('Didn’t catch that — try again');
-  try { r.start(); } catch (e) { toast('Voice search couldn’t start'); }
-}
+    const wasNP = npOpen; if (npOpen) closeNP();
+    setTimeout(() => { switchTab('search'); setTimeout(() => { const i = $('#sq'); if (i) { i.value = q; searchInput(q); saveSearch(q); } }, 80); }, wasNP ? 400 : 0);
+  },
+  async start() {
+    if (this.on) { try { this.on.stop(); } catch (e) { } return; }   // tap again to stop
+    const SR = this.plug();
+    if (SR) {
+      try {
+        const a = await SR.available(); if (!a || !a.available) return this.off('Voice search needs Google’s speech service on this phone');
+        let p = await SR.checkPermissions(); if (p.speechRecognition !== 'granted') p = await SR.requestPermissions();
+        if (p.speechRecognition !== 'granted') return toast('Allow the microphone to search by voice');
+        this.mics(true); buzz();
+        const r = await SR.start({ language: navigator.language || 'en-IN', maxResults: 3, prompt: 'Say a song, artist or album', partialResults: false, popup: true });
+        this.mics(false); this.use(((r && r.matches) || [])[0]);
+      } catch (e) { this.mics(false); const m = String((e && e.message) || e); if (!/cancel|no match|didn.t understand|No speech/i.test(m)) warn(e); toast('Didn’t catch that — tap the mic and try again'); }
+      return;
+    }
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) return this.off();
+    let r; try { r = new R(); } catch (e) { return this.off(); }
+    r.lang = navigator.language || 'en-IN'; r.interimResults = false; r.maxAlternatives = 3; r.continuous = false;
+    let got = false;
+    r.onstart = () => { this.mics(true); toast('Listening… say a song, artist or album', { ms: 6000 }); buzz(); };
+    r.onresult = ev => { got = true; const res = ev.results && ev.results[0]; this.use(res && res[0] && res[0].transcript); };
+    r.onerror = ev => {
+      const c = ev && ev.error; got = true;
+      if (c === 'no-speech' || c === 'aborted') toast('Didn’t hear anything — tap the mic and speak');
+      else if (c === 'not-allowed') toast('Allow the microphone for Tune Tune to search by voice');
+      else if (c === 'audio-capture') toast('No microphone found');
+      else if (c === 'service-not-allowed' || c === 'network' || c === 'language-not-supported' || c === 'bad-grammar') this.off();
+      else toast('Didn’t catch that — tap the mic and try again');
+    };
+    r.onend = () => { this.on = null; this.mics(false); if (!got) toast('Didn’t hear anything — tap the mic and speak'); };
+    this.on = r;
+    try { r.start(); } catch (e) { this.on = null; this.mics(false); toast('Voice search couldn’t start — try again'); }
+  },
+};
+function voiceSearch() { Voice.start(); }
 function isLandPhone() { return matchMedia('(orientation: landscape) and (max-height: 560px) and (pointer: coarse)').matches; }
 let carAuto = false, carNoAuto = false;
 function landCheck() {
@@ -3779,7 +3874,7 @@ function openDrive() {
   setTimeout(() => Marquee.all(), 450);
   if ($('#drive')) return;
   const d = document.createElement('div'); d.id = 'drive';
-  d.innerHTML = `<div class="dv-top"><button class="dv-x" data-a="drivex" aria-label="Close Driving Mode">${I.chevDown}</button><span class="dv-clock" id="dv-clock"></span><button class="dv-x" data-a="voice" aria-label="Voice search">${I.mic}</button></div>
+  d.innerHTML = `<div class="dv-top"><button class="dv-x" data-a="drivex" aria-label="Close Driving Mode">${I.chevDown}</button><span class="dv-clock" id="dv-clock"></span>${Voice.ok() ? `<button class="dv-x" data-a="voice" aria-label="Voice search">${I.mic}</button>` : '<span class="dv-x" aria-hidden="true"></span>'}</div>
     <div class="dv-art" id="dv-artw"><img class="dv-side" id="dv-prev" alt="" data-a="prev"><img id="dv-art" alt=""><img class="dv-side" id="dv-next" alt="" data-a="next"></div>
     <div class="dv-info">
     <div class="dv-t" id="dv-t"></div><div class="dv-a" id="dv-a"></div>
@@ -4297,12 +4392,37 @@ async function importBackup(file) {
     else toast('Library restored');
   } catch (e) { toast('That file isn’t a Tune Tune backup'); }
 }
+// Sharing works the same everywhere: the Android app's own share tray, the phone/browser share sheet, and on
+// computers without one a small sheet with Copy link, WhatsApp, Telegram, X and Email. Links always point to the
+// public web app (the Android / desktop apps run from a local address nobody else can open).
+const WEB_APP_URL = 'https://harshavarthanep.github.io/tunetune/';
+const appBase = () => (/^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !NATIVE ? location.origin + location.pathname : WEB_APP_URL);
+async function shareOut({ title = TITLE, text = '', url = '' }, copiedMsg) {
+  const all = [text, url].filter(Boolean).join('\n');
+  const SH = Native.plug('Share');
+  if (SH) { try { await SH.share({ title, text, url: url || undefined, dialogTitle: 'Share with' }); return; } catch (e) { if (/cancel/i.test(String(e && (e.message || e)))) return; } }
+  if (navigator.share) {
+    try { const d = url ? { title, text, url } : { title, text }; if (!navigator.canShare || navigator.canShare(d)) { await navigator.share(d); return; } }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const go = u => { try { window.open(u, '_blank', 'noopener'); } catch (e) { location.href = u; } };
+  const q = encodeURIComponent;
+  actionSheet({
+    head: `<div class="sh col"><b>Share</b><div class="m-s">${esc(title)}</div></div>`,
+    acts: [
+      { label: 'Copy link', icon: 'link', fn: () => copyText(all, copiedMsg || 'Link copied') },
+      { label: 'WhatsApp', icon: 'share', fn: () => go('https://wa.me/?text=' + q(all)) },
+      { label: 'Telegram', icon: 'share', fn: () => go('https://t.me/share/url?url=' + q(url || WEB_APP_URL) + '&text=' + q(text)) },
+      { label: 'X (Twitter)', icon: 'share', fn: () => go('https://twitter.com/intent/tweet?text=' + q(all)) },
+      { label: 'Email', icon: 'share', fn: () => go('mailto:?subject=' + q(title) + '&body=' + q(all)) },
+    ],
+  });
+}
 async function share(t) {
-  const app = /^https?:/.test(location.origin) ? location.origin + location.pathname : '';
+  const app = appBase();
   const url = app && !t.local && t.source !== 'local' && !t.live ? `${app}?play=${enc((t.title + ' ' + (t.artist || '')).trim())}${t.source === 'podcast' ? '&pod=1' : ''}` : t.source === 'saavn' ? `https://www.jiosaavn.com/search/song/${enc(t.title + ' ' + t.artist)}` : t.source === 'yt' ? `https://music.youtube.com/watch?v=${t.sid}` : (t.live && t.home) || location.href.split('#')[0];
   const text = `🎧 ${t.title} — ${t.artist}\nListen free on Tune Tune`;
-  try { if (navigator.share) { await navigator.share({ title: t.title, text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copied'); } catch (e) { toast(text); }
+  return shareOut({ title: t.title, text, url }, 'Link copied');
 }
 const b64u = {
   enc(u8) { let b = ''; for (let i = 0; i < u8.length; i += 8192) b += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
@@ -4324,11 +4444,9 @@ async function sharePlaylist(name, tracks) {
   if (!list.length) return toast('Nothing shareable in this playlist');
   const data = { n: name, b: (S.settings.name || '').trim(), t: list.map(t => { const o = {}; SHARE_KEYS.forEach(([k, s2]) => { const v = t[k]; if (v === undefined || v === '' || v === false || v === 0) return; if ((k === 'art' || k === 'artLarge') && String(v).startsWith('data:')) return; o[s2] = v; }); return o; }) };
   const code = await packStr(JSON.stringify(data));
-  const app = /^https?:/.test(location.origin) ? location.origin + location.pathname : location.href.split('?')[0];
-  const url = `${app}?pl=${code}`;
+  const url = `${appBase()}?pl=${code}`;
   const text = `🎶 “${name}” — ${plural(list.length, 'song')}${data.b ? ' from ' + data.b : ''}\nListen free on Tune Tune`;
-  try { if (navigator.share) { await navigator.share({ title: name, text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  copyText(`${text}\n${url}`, 'Playlist link copied');
+  return shareOut({ title: name, text, url }, 'Playlist link copied');
 }
 async function openSharedPlaylist(code) {
   let d; try { d = JSON.parse(await unpackStr(code)); } catch (e) { return toast('That playlist link is broken'); }
@@ -4977,7 +5095,7 @@ const Mixes = {
     }
     const pp = t => podProg(t.id) || {}, d = t => Date.parse(t.date || '') || 0;
     if (how === 'latest') return L.sort((a, b) => d(b) - d(a));
-    if (how === 'oldest') return L.sort((a, b) => d(a) - d(b));
+    if (how === 'oldest') return L.sort((a, b) => (d(a) || 9e15) - (d(b) || 9e15));
     if (how === 'unplayed') return L.filter(t => !pp(t).done && !(pp(t).pos > 15)).sort((a, b) => d(b) - d(a));
     if (how === 'most') return L.sort((a, b) => (pp(b).pos || 0) - (pp(a).pos || 0));
     // continue where you left: episodes you're in the middle of (latest listened first), then unplayed (newest first), then played
@@ -4986,10 +5104,8 @@ const Mixes = {
   },
   async share(m) {
     const code = await packStr(JSON.stringify({ k: m.kind, n: m.title, i: m.items.map(x => ({ id: x.id, title: x.title, art: x.art, source: x.source, kind: x.kind })) }));
-    const app = /^https?:/.test(location.origin) ? location.origin + location.pathname : location.href.split('?')[0];
-    const url = `${app}?mix=${code}`, text = `🎶 “${m.title}” — ${m.kind === 'shows' ? plural(m.items.length, 'show') : plural(m.items.length, 'artist')}\nListen free on Tune Tune`;
-    try { if (navigator.share) { await navigator.share({ title: m.title, text, url }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-    copyText(`${text}\n${url}`, 'Mix link copied');
+    const url = `${appBase()}?mix=${code}`, text = `🎶 “${m.title}” — ${m.kind === 'shows' ? plural(m.items.length, 'show') : plural(m.items.length, 'artist')}\nListen free on Tune Tune`;
+    return shareOut({ title: m.title, text, url }, 'Mix link copied');
   },
   async openShared(code) {
     try {
@@ -5480,7 +5596,7 @@ function renderSearch(e) {
   e.seg = e.seg || 'all'; const q = e.q || '';
   setTimeout(() => { const i = $('#sq'); if (!i) return; i.value = q; q.trim() ? runSearch(e) : showSearchHome(); });
   return header('Search') + `<div class="sbar"><label class="sfield ${q ? 'has' : ''}">${I.search}<input id="sq" type="search" placeholder="Songs, artists, podcasts, stations" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search">
-    <button class="sx" data-a="sclear" aria-label="Clear search">${I.x}</button>${(window.SpeechRecognition || window.webkitSpeechRecognition) ? `<button class="smic" data-a="voice" aria-label="Voice search">${I.mic}</button>` : ''}</label></div>
+    <button class="sx" data-a="sclear" aria-label="Clear search">${I.x}</button>${Voice.ok() ? `<button class="smic" data-a="voice" aria-label="Voice search">${I.mic}</button>` : ''}</label></div>
     <div class="chips pg" id="sseg" ${q.trim() ? '' : 'hidden'}>${schTabs(e)}</div>
     <div id="ssug"></div><div class="ytbar" id="ytbar" ${q.trim() ? '' : 'hidden'}>${ytToggle()}</div><div id="sres"></div>`;
 }
@@ -6049,7 +6165,7 @@ function renderSettings(e = {}) {
       IS_IOS ? 'On iPhone and iPad: tap Share, then Add to Home Screen.' : 'Install for a full-screen app with lock-screen and headphone controls.'))],
     ['about', 'About & Advanced', 'info', '#8e8e93', VER, () => sGrp('More', sLi({ icon: 'gear', color: '#8e8e93', label: 'Advanced', a: 'go', extra: 'data-v="advanced"', chev: true }) +
       sLi({ label: TITLE, hint: TAGLINE, small: false }) +
-      sLi({ icon: 'sparkle', color: '#ff375f', label: 'Take the tour', hint: 'A quick look at what each page can do — offered again on every page', a: 'tourstart', chev: true }) +
+      sLi({ icon: 'sparkle', color: '#ff375f', label: 'Show page tips', hint: 'A quick walk-through of Home, then each page offers its tips once', a: 'tourstart', chev: true }) +
       sLi({ icon: 'sparkle', color: '#ff9f0a', label: 'Hidden surprises', hint: 'Tap for a hint', value: `${Eggs.count()} of ${Object.keys(EGGS).length} found`, a: 'egghint' }) +
       sLi({ icon: 'globe', color: '#0a84ff', label: 'Explore our other apps', hint: 'Free apps & extensions by H24 Creationz', a: 'openurl', extra: `data-u="${PRODUCTS_URL}"`, chev: true }) +
       sLi({ label: 'Version', value: VER + (IS_DESKTOP ? ' · Desktop' : IS_CAP ? ' · Android' : Server.ok ? ' · Home Server' : ' · Web') }) +
@@ -6212,7 +6328,10 @@ const Actions = {
   },
   toggle() { Player.toggle(); }, next() { Player.next(); }, prev() { Player.prev(); },
   opennp() { openNP(); }, npclose() { closeNP(); },
-  shuffle() { if (!Player.shuffle) Player.setShuffle(true); else if (!Player.smart) Player.setSmart(true); else Player.setShuffle(false); }, repeat() { Player.cycleRepeat(); },
+  shuffle() {
+    if (!Player.shuffle) { Player.setShuffle(true); if (!S.smartTip) { S.smartTip = 1; save(); setTimeout(() => toast('Shuffle on — tap again for Smart Shuffle ✦, which mixes in songs you might like', { ms: 5200 }), 1300); } }
+    else if (!Player.smart) Player.setSmart(true); else Player.setShuffle(false);
+  }, repeat() { Player.cycleRepeat(); },
   autoplay() { S.settings.autoplay = !S.settings.autoplay; save(); renderQueue(); toast(S.settings.autoplay ? 'Autoplay on' : 'Autoplay off'); },
   nplike() { if (Player.cur) toggleLike(Player.cur); },
   contsongs() {
@@ -6238,7 +6357,8 @@ const Actions = {
   panel(el, d) { togglePanel(d.p); },
   qjump(el, d) { Player.jump(+d.q); }, qrm(el, d) {
     const qi0 = +d.q, gone = Player.queue[qi0]; Player.removeAt(qi0);
-    if (gone) toast(`Removed “${gone.title}”`, { label: 'Undo', fn: () => { const at = Math.min(qi0, Player.queue.length); Player.queue.splice(at, 0, gone); if (at <= Player.i) Player.i++; qRefresh(); toast('Back in the queue'); } });
+    const wasPrev = qi0 < Player.i + 1;   // removeAt already moved Player.i back for a played song
+    if (gone) toast(`Removed “${gone.title}”`, { label: 'Undo', fn: () => { const at = Math.min(qi0, Player.queue.length); Player.queue.splice(at, 0, gone); if (wasPrev || at <= Player.i) Player.i++; qRefresh(); toast('Back in the queue'); } });
   }, qclear() { Player.clearUpNext(); },
   qclearask() { const n = Player.queue.length - Player.i - 1; confirmSheet(`Clear Playing Next?`, `${plural(n, 'song')} will be removed from the queue. The song playing now keeps playing.`, 'Clear', () => { Player.clearUpNext(); feedback('done'); toast('Cleared Playing Next'); }); },
   singopen() { Sing.open(); },
@@ -6247,7 +6367,7 @@ const Actions = {
   wrapgo(el, d) { buzz(); Wrap.go(+d.d); },
   wrapclose() { Wrap.close(); },
   wrapplay(el, d) { const L = listOf(d); Wrap.close(); if (L && L.tracks.length) { Player.playList(L.tracks, 0, 'Your Wrapped'); setTimeout(openNP, 250); } },
-  async wrapshare() { const text = Wrap.share || ''; try { if (navigator.share) { await navigator.share({ title: 'My Wrapped', text }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(text); toast('Copied — paste it anywhere'); } catch (e) { toast(text); } },
+  async wrapshare() { const text = Wrap.share || ''; return shareOut({ title: 'My Wrapped', text: text + '\n' + WEB_APP_URL }, 'Copied — paste it anywhere'); },
   lyseek(el, d) { Player.seek(+d.t); lyrHold = 0; lyrTick(+d.t, true); },
   eq() { openEQ(); }, sleep() { sleepMenu(); }, speed() { speedMenu(); },
   eqp(el, d) {
@@ -6904,7 +7024,7 @@ const TOURS = {
     { sel: '#view [data-a=mood]', t: 'Moods & moments', d: 'One tap for Chill, Workout, Focus, Sleep and more — fresh songs every time.' },
     { sel: '#mini', t: 'The mini player', d: 'Tap it to open Now Playing. Swipe it left or right to change songs.' },
     { sel: '.tab[data-tab=search]', t: 'Search everything', d: 'Songs, albums, artists, podcasts and live radio — all in one search.' },
-    { sel: '#view .nb [data-v=settings], .tset', t: 'Settings', d: 'Sound quality, equalizer, themes, offline and music sources. Replay these tours from Settings → About.' },
+    { sel: '#view .nb [data-v=settings], .tset', t: 'Settings', d: 'Sound quality, equalizer, themes, offline and music sources. Page tips are in Settings → About.' },
   ] },
   songs: { name: 'Songs', steps: [
     { sel: '#sgq', t: 'Find any song', d: 'Search songs, artists and playlists right here.' },
@@ -6940,7 +7060,7 @@ const TOURS = {
     { sel: '#view [data-v=settings][data-k=sources]', t: 'Music sources', d: 'Tune Tune checks 150+ free sources and uses the fastest one by itself. Test them here any time.' },
     { sel: '#view [data-v=settings][data-k=look]', t: 'Appearance', d: 'Light or dark, accent colours, animations and text size.' },
     { sel: '#view [data-v=settings][data-k=storage]', t: 'Storage & Offline', d: 'Downloads, the automatic Offline Mix and how much space they use.' },
-    { sel: '#view [data-v=settings][data-k=about]', t: 'About', d: 'Replay these tours — and see how many hidden surprises you’ve found 🥚' },
+    { sel: '#view [data-v=settings][data-k=about]', t: 'About', d: 'Page tips, app info — and how many hidden surprises you’ve found 🥚' },
   ] },
   np: { name: 'Now Playing', steps: [
     { sel: '#np-deck', t: 'Swipe the artwork', d: 'Swipe left or right to change songs. Tap the video button to watch the music video.' },
@@ -6955,8 +7075,10 @@ const TOURS = {
 };
 const Tour = {
   on: null, i: 0, list: [], askT: 0, tries: 0,
-  seen(p) { return !!(S.tours && (S.tours.off || S.tours[p])); },
-  mark(p, v) { if (!S.tours || typeof S.tours !== 'object') S.tours = {}; S.tours[p] = v || 1; save(); },
+  seen(p) { const T = S.tours; if (!T || typeof T !== 'object') return false; if (T.off || T[p]) return true; return !T.guided && Object.keys(T).length > 0; },   // answered once (also by older versions) = settled
+  // asked ONCE for the whole app: “Show me” or “Later” both settle it, so the card never keeps coming back.
+  // (Settings → About → “Show page tips” turns the one-time offer on for every page.)
+  mark(p, v) { if (!S.tours || typeof S.tours !== 'object') S.tours = {}; S.tours[p] = v || 1; if (!S.tours.guided) S.tours.off = 1; save(); },
   pageOf(e) {
     if (!e) return '';
     if (e.v === 'settings' && !e.k) return 'settings';
@@ -6988,12 +7110,13 @@ const Tour = {
   ask(p) {
     const T = TOURS[p]; const old = $('#tourask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'tourask'; d.className = 'tourask' + (p === 'np' ? ' np' : ''); d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Page tour');
-    d.innerHTML = `<span class="ta-ic">${I.sparkle}</span><div class="ta-t"><b>${p === 'home' ? 'New here? Want a quick tour?' : `See what ${esc(T.name)} can do?`}</b><span>${this.stepsFor(p).length} quick tips · about 20 seconds</span></div>
-      <button class="fb" data-a="tourno" data-p="${p}">Later</button><button class="fb pri" data-a="tourgo" data-p="${p}">Show me</button>`;
+    const guided = S.tours && S.tours.guided;
+    d.innerHTML = `<span class="ta-ic">${I.sparkle}</span><div class="ta-t"><b>${guided ? `Tips for ${esc(T.name)}?` : 'New here? Want a quick tour?'}</b><span>${this.stepsFor(p).length} quick tips · about 20 seconds</span></div>
+      <button class="fb" data-a="tourno" data-p="${p}">${guided ? 'Skip' : 'No thanks'}</button><button class="fb pri" data-a="tourgo" data-p="${p}">Show me</button>`;
     document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('on'));
     clearTimeout(this.hideT); this.hideT = setTimeout(() => { if ($('#tourask') === d) this.dismissAsk(p, true); }, 14000);
   },
-  dismissAsk(p, quiet) { const d = $('#tourask'); if (d) { d.classList.remove('on'); setTimeout(() => d.remove(), 300); } if (p) this.mark(p, 'later'); if (!quiet && !S.tourTip) { S.tourTip = 1; save(); toast('You can take the tours any time from Settings → About'); } },
+  dismissAsk(p, quiet) { const d = $('#tourask'); if (d) { d.classList.remove('on'); setTimeout(() => d.remove(), 300); } if (p) this.mark(p, 'later'); if (!quiet && !S.tourTip) { S.tourTip = 1; save(); toast('No problem — page tips are in Settings → About whenever you want them'); } },
   start(p) {
     this.dismissAsk(null, true); const list = this.stepsFor(p); if (!list.length) return;
     this.end(true); this.on = p; this.list = list; this.i = 0; this.mark(p, 'done');
@@ -7036,9 +7159,9 @@ const Tour = {
   end(silent, done) {
     clearTimeout(this.pt); const o = $('#tour'), p = this.on; this.on = null; this.el = null;
     if (o) { o.classList.remove('on'); setTimeout(() => o.remove(), 280); }
-    if (!silent && done && p && !S.tourDone) { S.tourDone = 1; save(); toast('That’s it! Replay tours any time in Settings → About'); }
+    if (!silent && done && p && !S.tourDone) { S.tourDone = 1; save(); toast('That’s it! Page tips are in Settings → About whenever you need them'); }
   },
-  reset() { S.tours = {}; save(); toast('Tours are back — you’ll be offered one on each page'); },
+  reset() { S.tours = { guided: 1 }; save(); toast('Page tips are back — each page offers its tips once'); },
 };
 addEventListener('resize', () => { if (Tour.on) Tour.place(); });
 addEventListener('popstate', () => { if (Tour.on) Tour.end(true); const a = $('#tourask'); if (a) a.remove(); });
@@ -7235,8 +7358,8 @@ Object.assign(Actions, {
   tournext() { if (Tour.on) Tour.show(Tour.i + 1); },
   tourback() { if (Tour.on) Tour.show(Tour.i - 1); },
   tourend() { Tour.end(); },
-  tourstart() {   // Settings → About → “Take the tour of this page” — starts with Home
-    closeSheet(); Tour.reset(); if (nav.tab !== 'home' || nav.stacks.home.length > 1) { nav.stacks.home.length = 1; nav.tab = 'home'; render(); }
+  tourstart() {   // Settings → About → “Show page tips” — starts with Home, then each page offers its tips once
+    closeSheet(); S.tours = { guided: 1 }; save(); if (nav.tab !== 'home' || nav.stacks.home.length > 1) { nav.stacks.home.length = 1; nav.tab = 'home'; render(); }
     setTimeout(() => Tour.start('home'), 450);
   },
   tourreset() { Tour.reset(); },
