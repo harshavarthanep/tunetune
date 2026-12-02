@@ -14,12 +14,16 @@ const logoSvg = (cls = '') => `<svg class="tt-logo ${cls}" viewBox="0 0 100 100"
 // so EVERYONE who opens your website gets clean, ad-free JioSaavn audio with no setup.
 const BUILT_IN_SERVER = '';
 /* ✏️ OWNER SWITCHES — change here, upload app.js, then rebuild the Android and desktop apps
-   RELAYS_ON        true  → public relays are used (the built-in ones and "relays" in tunetune-sources.json)
-                    false → no relay is used or shown. The Android and desktop apps still reach JioSaavn directly.
-   WORKERS_ON       true  → your Cloudflare Workers are used: "backupServers" in tunetune-sources.json,
-                            tunetune-config.json servers and "My server" in Settings
-                    false → no Worker is used or shown anywhere (Settings, Now Playing, the ••• menu)
-                    With both off, songs come from the free JioSaavn servers, YouTube mirrors and Audius.
+   These two switches ONLY turn YOUR OWN backup servers on or off. FREE sources are never switched off by them:
+   the free public relays, the free JioSaavn servers, the free YouTube mirrors (Piped / Invidious) and Audius are
+   always used, first, whatever these say — so “Test music sources” shows the same free routes either way.
+   RELAYS_ON        true  → your Relay Relay servers in tunetune-sources.json → backupServers are used
+                            (entries whose link has /proxy?url={url}, or that have "type": "relay")
+                    false → your Relay Relay servers are skipped and not shown
+   WORKERS_ON       true  → your Cloudflare Worker servers are used: the other "backupServers" in
+                            tunetune-sources.json, the tunetune-config.json musicServer and "My server" in Settings
+                    false → no Worker of yours is used or shown anywhere (Settings, Now Playing, the ••• menu)
+                    With both off, songs come from the free sources only, then the YouTube player.
                     Neither switch touches relay-notice.js — messages and promotions from Relay Relay keep working.
    SHOW_SERVER_URLS false → Settings shows only the names of relays and servers (default)
                     true  → names with their addresses, like before
@@ -326,7 +330,7 @@ function save() {
   clearTimeout(saveT); if (RESET) return;
   saveT = setTimeout(() => { if (RESET) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage is full — remove some downloads'); } }, 250);
 }
-const KEEP = ['enc', 'hq', 'su', 'albumId', 'year', 'svSu', 'id', 'source', 'sid', 'uid', 'title', 'artist', 'handle', 'album', 'art', 'artLarge', 'duration', 'full', 'genre', 'url', 'live', 'preview', 'explicit', 'plays', 'permalink', 'home', 'hasArt', 'ytId', 'podId', 'date', 'added', 'desc', 'codec', 'bitrate', 'fmt', 'q', 'sr', 'bits', 'ch', 'kbps', 'lossless', 'lang', 'label', 'copy'];
+const KEEP = ['yv', 'enc', 'hq', 'su', 'albumId', 'year', 'svSu', 'id', 'source', 'sid', 'uid', 'title', 'artist', 'handle', 'album', 'art', 'artLarge', 'duration', 'full', 'genre', 'url', 'live', 'preview', 'explicit', 'plays', 'permalink', 'home', 'hasArt', 'ytId', 'podId', 'date', 'added', 'desc', 'codec', 'bitrate', 'fmt', 'q', 'sr', 'bits', 'ch', 'kbps', 'lossless', 'lang', 'label', 'copy'];
 const clean = t => { const o = {}; for (const k of KEEP) if (t[k] !== undefined && t[k] !== null && t[k] !== '') o[k] = t[k]; return o; };
 const isLiked = id => S.liked.some(t => t.id === id);
 const isDl = id => String(id).startsWith('lc:') || S.downloads.some(t => t.id === id);
@@ -367,8 +371,13 @@ function toggleLike(t) {
   save(); UI.like();
   const e = cv(); if (e.v === 'library' || (e.v === 'coll' && ['liked', 'stations'].includes(e.k))) softRender();
 }
+// YouTube videos (from Search → Include YouTube) are kept in Recently Played with a mark, and shown on Home and
+// in Recently Played only while that switch is on — switch it off and they disappear, switch it on and they're back.
+// They never shape mixes, Replay or autoplay.
+const ytVis = t => !t || !t.yv || !!S.settings.ytSearch;
+const hist = () => S.history.filter(ytVis);
 function addHistory(t) {
-  if (S.settings.pauseHistory || t.yv) return;   // YouTube search results never shape Home, mixes or Recently Played
+  if (S.settings.pauseHistory || !t || !t.id) return;
   S.history = S.history.filter(x => x.id !== t.id);
   S.history.unshift(clean(t));
   if (S.history.length > 150) S.history.length = 150;
@@ -811,8 +820,9 @@ const IT = {
 
 /* --- public mirrors (Piped & Invidious): used in the browser --- */
 const PIPED_DEFAULT = ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.private.coffee', 'https://pipedapi.reallyaweso.me',
-  'https://pipedapi.leptons.xyz', 'https://pipedapi.nosebs.ru', 'https://piped-api.lunar.icu', 'https://pipedapi.drgns.space', 'https://pipedapi.ducks.party', 'https://pipedapi.r4fo.com'];
-const INV_DEFAULT = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yewtu.be', 'https://invidious.privacyredirect.com', 'https://iv.ggtyler.dev',
+  'https://pipedapi.leptons.xyz', 'https://pipedapi.nosebs.ru', 'https://piped-api.lunar.icu', 'https://pipedapi.drgns.space', 'https://pipedapi.ducks.party', 'https://pipedapi.r4fo.com',
+  'https://pipedapi-libre.kavin.rocks', 'https://pipedapi.owo.si', 'https://piped-api.codespace.cz', 'https://pipedapi.darkness.services', 'https://pipedapi.orangenet.cc', 'https://api.piped.yt', 'https://piped-api.privacy.com.de'];
+const INV_DEFAULT = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.chocolatemoo53.com', 'https://invidious.tiekoetter.com', 'https://yewtu.be', 'https://invidious.privacyredirect.com', 'https://iv.ggtyler.dev',
   'https://invidious.jing.rocks', 'https://invidious.f5.si', 'https://inv.tux.pizza'];
 const Mirrors = {
   piped: PIPED_DEFAULT.slice(), inv: INV_DEFAULT.slice(), fails: new Map(), best: {}, loaded: null,
@@ -838,28 +848,45 @@ const Mirrors = {
     })().catch(() => { });
     return this.loaded;
   },
-  order(kind) {
-    const now = Date.now();
+  all(kind) {
     const custom = S.settings.mirror ? [S.settings.mirror.replace(/\/+$/, '')] : [];
-    const L = uniq([...custom, this.best[kind], ...this[kind], ...(BK[kind] || []), ...(CFG[kind] || [])]);
-    const recent = b => now - (this.fails.get(b) || 0) < 6e5;
-    return L.filter(b => !recent(b)).concat(L.filter(recent));
+    return uniq([...custom, this.best[kind], ...this[kind], ...(BK[kind] || []), ...(CFG[kind] || [])].filter(Boolean));
   },
-  good(kind, b) { this.fails.delete(b); if (this.best[kind] !== b) { this.best[kind] = b; this.persist(); } },
-  bad(kind, b) { this.fails.set(b, Date.now()); if (this.best[kind] === b) { delete this.best[kind]; this.persist(); } },
+  // working mirrors first (the one that answered last at the very top); dead ones wait (remembered across restarts)
+  order(kind) {
+    const now = Date.now(), L = this.all(kind);
+    const down = b => now - (this.fails.get(b) || 0) < 6e5 || Health.bad('m:' + b);
+    const okAt = b => (Health.load()['m:' + b] || {}).ok || 0;
+    const up = L.filter(b => !down(b)), dn = L.filter(down);
+    const head = up.filter(b => b === this.best[kind]), known = up.filter(b => b !== this.best[kind] && okAt(b)).sort((a, b) => okAt(b) - okAt(a)), rest = up.filter(b => b !== this.best[kind] && !okAt(b));
+    return [...head, ...known, ...rest, ...dn];
+  },
+  good(kind, b) { this.fails.delete(b); Health.ok('m:' + b); if (this.best[kind] !== b) { this.best[kind] = b; this.persist(); } },
+  bad(kind, b) { this.fails.set(b, Date.now()); Health.fail('m:' + b); if (this.best[kind] === b) { delete this.best[kind]; this.persist(); } },
+  // Settings → Test music sources: every YouTube mirror, so you can see which ones answer from this device
+  async diagnose() {
+    await Promise.race([this.load(), sleep(4000)]);
+    const one = (kind, b) => getJSON(b + (kind === 'piped' ? '/suggestions?query=hello' : '/api/v1/search/suggestions?q=hello'), 8000)
+      .then(j => { if (!j || j.error) throw softErr('empty'); this.good(kind, b); return `✓ ${hostOf(b)} (${kind === 'piped' ? 'Piped' : 'Invidious'})`; },
+        e => { this.fails.set(b, Date.now()); Health.fail('m:' + b, Health.isBusy(e)); return `✗ ${hostOf(b)} (${kind === 'piped' ? 'Piped' : 'Invidious'})`; });
+    const L = [...this.all('piped').slice(0, 40).map(b => ['piped', b]), ...this.all('inv').slice(0, 40).map(b => ['inv', b])];
+    const out = []; for (let i = 0; i < L.length; i += 10) out.push(...await Promise.all(L.slice(i, i + 10).map(([k, b]) => one(k, b))));
+    return out;
+  },
   persist() { try { localStorage.setItem('tunetune.mirrors', JSON.stringify({ t: Date.now(), piped: this.piped.slice(0, 25), inv: this.inv.slice(0, 25), best: this.best })); } catch (e) { } },
 };
 async function viaMirror(kind, path, tries = 4) {
   await Promise.race([Mirrors.load(), sleep(2500)]);
-  let err = new Error('No mirror available');
-  for (const b of Mirrors.order(kind).slice(0, tries)) {
+  // two mirrors at once, one more every 2.5 s — a dead mirror no longer costs 9 s before the next is asked
+  const L = Mirrors.order(kind).slice(0, Math.max(tries * 2, 4));
+  if (!L.length) throw new Error('No mirror available');
+  return race(L, async (b, signal) => {
     try {
-      const j = await lim(() => getJSON(b + path, 9000));
+      const j = await lim(() => (signal.aborted ? Promise.reject(softErr('cancelled')) : getJSON(b + path, 9000, { signal })));
       if (!j || j.error) throw softErr((j && j.error) || 'empty');
       Mirrors.good(kind, b); return j;
-    } catch (e) { err = e; if (hardFail(e)) Mirrors.bad(kind, b); }
-  }
-  throw err;
+    } catch (e) { if (!signal.aborted && hardFail(e)) Mirrors.bad(kind, b); throw e; }
+  }, 2, 2500);
 }
 const idFrom = (url, key) => { const m = String(url || '').match(new RegExp(key + '([\\w-]+)')); return m ? m[1] : ''; };
 function pipedTrack(it) {
@@ -891,18 +918,34 @@ async function firstOk(fns) {
 }
 /* ---- JioSaavn: full songs up to 320 kbps with album art — plays in any browser (lock screen too), no YouTube involved ---- */
 // Free community JioSaavn servers (open-source jiosaavn-api deployments). Shape A = /api/search/songs?query=…, B = /search/songs?query=…&page=1
-const SAAVN_DEFAULT = [{ base: 'https://saavn.sumit.co/api', shape: 'A' }, { base: 'https://jio.shnwaz.dev/api', shape: 'A' }, { base: 'https://saavn.dev/api', shape: 'A' },
+const SAAVN_DEFAULT = [{ base: 'https://saavnx.vercel.app/api', shape: 'A' }, { base: 'https://saavn.sumit.co/api', shape: 'A' }, { base: 'https://shnwazdev-jiosaavn-apii.vercel.app/api', shape: 'A' },
+  { base: 'https://jio.shnwaz.dev/api', shape: 'A' }, { base: 'https://saavn.dev/api', shape: 'A' },
   { base: 'https://jiosaavn-api-privatecvc2.vercel.app', shape: 'B' }, { base: 'https://saavn.me', shape: 'B' }, { base: 'https://jiosaavn-api-codyandersan.vercel.app', shape: 'B' }];
 const decodeEnt = x => String(x || '').replace(/&(quot|amp|#039|#39|apos|lt|gt);/g, (m, k) => ({ quot: '"', amp: '&', '#039': "'", '#39': "'", apos: "'", lt: '<', gt: '>' }[k]));
 const https = u => String(u || '').replace(/^http:/, 'https:');
 const hostOf = u => { try { return new URL(String(u).replace('{url}', '')).host; } catch (e) { return String(u || '').replace(/^https?:\/\//, '').split(/[/?#]/)[0]; } };
 const tagRoute = (arr, r) => { if (r) for (const t of arr || []) if (t && typeof t === 'object') t._r = r; return arr; };
-// Runs fn on every candidate at once; the first good answer wins and the others are cancelled (saves data and battery).
-async function race(list, fn) {
+// Hedged race: asks the best few candidates at once, then one more every `step` ms (and another as soon as one fails).
+// The first good answer wins and the rest are cancelled — as fast as asking everyone, but with a list of 100 free
+// sources it never fires 100 requests at once (saves data, battery and the free services' rate limits).
+function race(list, fn, width = 4, step = 1200) {
+  list = (list || []).filter(x => x != null);
+  if (!list.length) return Promise.reject(new Error('unavailable'));
   const ac = new AbortController();
-  try { return await Promise.any(list.map(x => fn(x, ac.signal))); }
-  catch (e) { const errs = (e && e.errors) || []; throw errs.find(x => x && x.soft) || errs[0] || new Error('unavailable'); }
-  finally { ac.abort(); }
+  return new Promise((resolve, reject) => {
+    let i = 0, live = 0, done = false, t = 0; const errs = [];
+    const end = () => { done = true; clearTimeout(t); ac.abort(); };
+    const fail = () => { end(); reject(errs.find(x => x && x.soft) || errs[0] || new Error('unavailable')); };
+    const next = () => {
+      if (done) return;
+      if (i >= list.length) { if (!live) fail(); return; }
+      const x = list[i++]; live++;
+      Promise.resolve().then(() => fn(x, ac.signal)).then(v => { live--; if (!done) { end(); resolve(v); } }, e => { live--; errs.push(e); next(); });
+    };
+    const tick = () => { if (done || i >= list.length) return; next(); t = setTimeout(tick, step); };
+    for (let k = 0; k < Math.min(width, list.length); k++) next();
+    t = setTimeout(tick, step);
+  });
 }
 // Like firstOk, but remembers whether a source actually answered ("no results" is soft and stops the search for backups).
 async function firstOkSoft(fns) {
@@ -929,7 +972,30 @@ const SvC = {
     const i = o.findIndex(b => b.base === this.best); if (i > 0) o.unshift(o.splice(i, 1)[0]);
     return o;
   },
+  // When a free JioSaavn server can't be reached straight from the browser (blocked, or it doesn't allow other sites),
+  // it is asked through a free relay instead — a relay plus a server often works when neither works alone.
   async get(pathA, pathB, tier = 'free') {
+    try { return await this.get0(pathA, pathB, tier); }
+    catch (e) { if (e.skip || e.soft || tier !== 'free') throw e; return this.relayed(pathA, pathB, e); }
+  },
+  rb: (() => { try { return localStorage.getItem('tunetune.svrelay') || ''; } catch (e) { return ''; } })(),
+  async relayed(pathA, pathB, err0) {
+    const rel = [...JSA.order('free'), ...JSA.order('backup')].filter(p => p.id !== 'direct' && !JSA.bad(p)).slice(0, 5);
+    const srv = [...this.list('free'), ...this.list('backup')].slice(0, 5);
+    if (!rel.length || !srv.length) throw err0;
+    const pairs = []; for (const b of srv) for (const p of rel) pairs.push([p, b]);
+    const k = pairs.findIndex(([p, b]) => p.id + '|' + b.base === this.rb); if (k > 0) pairs.unshift(pairs.splice(k, 1)[0]);
+    const res = await race(pairs.slice(0, 16), async ([p, b], signal) => {
+      const sh = b.shape === 'B' ? 'B' : 'A', path = sh === 'A' ? pathA : pathB; if (!path) throw softErr('n/a');
+      const j = await JSA.attempt(p, b.base + path, signal);
+      if (!j || j.success === false || (j.status && String(j.status).toUpperCase() !== 'SUCCESS') || j.data == null) throw new Error('no data');
+      return { data: j.data, shape: sh, p, b };
+    }, 3, 1500).catch(() => { throw err0; });   // never a “not found”: the next tier still gets its turn
+    const key = res.p.id + '|' + res.b.base; if (key !== this.rb) { this.rb = key; try { localStorage.setItem('tunetune.svrelay', key); } catch (e) { } }
+    Src.note('free', res.b.base);
+    return { data: res.data, shape: res.shape, route: { tier: 'free', relay: res.b.base } };
+  },
+  async get0(pathA, pathB, tier = 'free') {
     if (!this.list(tier).length) throw Object.assign(new Error('not set up'), { skip: true });
     if (this.down(tier)) throw new Error('JioSaavn servers are busy');
     const one = async (inst, signal) => {
@@ -1101,7 +1167,7 @@ const CFG = { p: null, found: false, server: '', servers: [], relays: [], saavn:
 const BK = { p: null, found: false, relays: [], saavn: [], piped: [], inv: [], servers: [] };
 const TEST_URL = 'https://www.jiosaavn.com/api.php?x=1';   // used to spot list entries that repeat a built-in relay
 // entries: a link or { "name": "…", "url": "…", "dailyCap": 3000 } — examples still containing XXXX are ignored
-const srcEntries = x => (Array.isArray(x) ? x : x ? [x] : []).map(v => typeof v === 'object' && v ? { name: String(v.name || '').trim(), url: String(v.url || v.link || '').trim(), cap: Math.max(0, +v.dailyCap || 0) } : { name: '', url: String(v || '').trim(), cap: 0 }).filter(v => /^https?:\/\//.test(v.url) && !/XXXX|REPLACE/i.test(v.url));
+const srcEntries = x => (Array.isArray(x) ? x : x ? [x] : []).map(v => typeof v === 'object' && v ? { name: String(v.name || '').trim(), url: String(v.url || v.link || '').trim(), cap: Math.max(0, +v.dailyCap || 0), type: String(v.type || v.kind || '').toLowerCase() } : { name: '', url: String(v || '').trim(), cap: 0, type: '' }).filter(v => /^https?:\/\//.test(v.url) && !/XXXX|REPLACE/i.test(v.url));
 /* uses per route per day on this device — a route with a dailyCap is skipped once it reaches it, until tomorrow */
 const Use = {
   m: null,
@@ -1122,12 +1188,15 @@ function loadBackupSources(force) {
       BK.piped = srcEntries(j.piped).map(e => e.url.replace(/\/+$/, ''));
       BK.inv = srcEntries(j.invidious).map(e => e.url.replace(/\/+$/, ''));
       // your own backup servers: used one by one, only after every free source failed
-      BK.servers = srcEntries(j.backupServers).map((e, i) => ({ id: 'mine:' + i, name: e.name || ('Backup ' + (i + 1)), host: hostOf(e.url), cap: e.cap, url: normServer(e.url) }))
+      // relay: a Relay Relay server (RELAYS_ON) — everything else is a Cloudflare Worker / Apps Script of yours (WORKERS_ON)
+      BK.servers = srcEntries(j.backupServers).map((e, i) => ({ id: 'mine:' + i, name: e.name || ('Backup ' + (i + 1)), host: hostOf(e.url), cap: e.cap, url: normServer(e.url),
+        relay: e.type ? e.type === 'relay' : /relay-relay|\/proxy\?url=\{url\}/i.test(e.url) || /^relay relay/i.test(e.name) }))
         .filter((x, i, a) => x.url && a.findIndex(y => y.url === x.url) === i);
     } catch (e) { }
   })();
   return BK.p;
 }
+const mineOn = s => (s.relay ? RELAYS_ON : WORKERS_ON);   // owner switches: your Relay Relay servers / your Workers
 const SITE = { get server() { return Src.cfgServer(); } };
 function loadSiteConfig(force) {
   if (CFG.p && !force) return CFG.p;
@@ -1224,11 +1293,11 @@ const JSA = {
     return j;
   },
   relays(tier = 'free') {
-    if (!RELAYS_ON && (tier === 'free' || tier === 'backup')) return tier === 'free' && NATIVE ? JS_RELAYS.filter(p => p.id === 'direct') : [];   // owner switch: no relays
-    if (!WORKERS_ON && (tier === 'mine' || tier === 'cfg' || tier === 'own')) return [];   // owner switch: no Workers
+    // free tiers are ALWAYS on — the owner switches only cover your own backup servers
+    if (!WORKERS_ON && (tier === 'cfg' || tier === 'own')) return [];
     if (tier === 'free') return NATIVE ? JS_RELAYS : JS_RELAYS.filter(p => p.id !== 'direct');   // browsers always block direct calls
     if (tier === 'backup') return [...BK.relays, ...CFG.relays.filter(c => !BK.relays.some(b => b.host === hostOf(c.wrap('https://x.y/'))))];
-    if (tier === 'mine') return BK.servers.map(s => ({ id: s.id, name: s.name, host: s.host, cap: s.cap, srv: true, wrap: tplWrap(s.url) }));
+    if (tier === 'mine') return BK.servers.filter(mineOn).map(s => ({ id: s.id, name: s.name, host: s.host, cap: s.cap, srv: true, wrap: tplWrap(s.url) }));
     if (tier === 'cfg') return Src.cfgServers().map(s => ({ id: s.id, name: s.name, host: s.host, cap: s.cap, srv: true, wrap: tplWrap(s.url) }));
     const s = tier === 'own' ? Src.ownServer() : '';
     return s ? [{ id: 'own', srv: true, wrap: tplWrap(s) }] : [];
@@ -1347,7 +1416,7 @@ const Src = {
   cfgServers() { return !this.on() ? [] : CFG.servers.length ? CFG.servers : BUILT_IN_SERVER ? [{ id: 'config:0', name: 'musicServer', host: hostOf(BUILT_IN_SERVER), url: normServer(BUILT_IN_SERVER) }] : []; },
   backup() { return this.has('backup') ? ['backup'] : []; },
   ownServer() { return this.on() ? (S.settings.proxy || '') : ''; },
-  has(tier) { return tier === 'free' || (tier === 'mine' ? WORKERS_ON && BK.servers.length > 0 : tier === 'backup' ? !!(JSA.relays('backup').length || SvC.list('backup').length) : tier === 'cfg' ? !!this.cfgServer() : tier === 'own' ? !!(this.ownServer() || (this.on() && S.settings.saavn)) : false); },
+  has(tier) { return tier === 'free' || (tier === 'mine' ? BK.servers.some(mineOn) : tier === 'backup' ? !!(JSA.relays('backup').length || SvC.list('backup').length) : tier === 'cfg' ? !!this.cfgServer() : tier === 'own' ? !!(this.ownServer() || (this.on() && S.settings.saavn)) : false); },
   tiers() { return ['free', 'backup', 'mine', ...this.servers()]; },
   servers() { return this.on() ? ['own', 'cfg'] : []; },
   // true when every free and backup route is known to be down right now (so your servers are asked at once)
@@ -1684,7 +1753,7 @@ const Streams = {
     const left = () => Math.max(1500, Math.min(10000, deadline - Date.now()));
     if (!avoid.has('direct') && !avoid.has('server') && await IT.probe()) { try { return this.put(id, await IT.player(id)); } catch (e) { err = e; hard = true; } }
     await Promise.race([Mirrors.load(), sleep(2000)]);
-    for (const b of Mirrors.order('piped').slice(0, 4)) {
+    for (const b of Mirrors.order('piped').slice(0, 5)) {
       const via = 'piped:' + b; if (avoid.has(via)) continue;
       if (Date.now() > deadline) break;
       const tl = left(); if (tl < 1500) break;
@@ -4314,7 +4383,7 @@ const Native = {
       await LN.cancel({ notifications: [{ id: 7301 }, { id: 7302 }] }).catch(() => { });
       const days = this.remindDays(); if (!days) return;
       const p = await LN.checkPermissions(); if (p.display !== 'granted') return;   // never asks while you're away
-      const nm = String(S.settings.name || '').trim(), t = (Player.cur && !Player.cur.live) ? Player.cur : (S.history || [])[0];
+      const nm = String(S.settings.name || '').trim(), t = (Player.cur && !Player.cur.live) ? Player.cur : (S.history || []).find(x => x && !x.yv);
       const at = n => new Date(Date.now() + n * 864e5), base = { smallIcon: 'ic_stat_tunetune', iconColor: '#FF375F', extra: { url: 'tunetune://open/resume' } };
       await LN.schedule({ notifications: [
         { ...base, id: 7301, title: nm ? `${nm}, your music misses you 🎧` : 'Your music misses you 🎧', body: t ? `Pick up where you left off — “${t.title}”` : 'New songs in your languages are waiting', schedule: { at: at(days) } },
@@ -4454,9 +4523,12 @@ async function testSources() {
   const each = await JSA.diagnose().catch(() => []);
   const svEach = await Promise.all([...SvC.list('free'), ...SvC.list('backup')].map(b => getJSON(b.base + (b.shape === 'B' ? '/search/songs?query=hits&page=1&limit=1' : '/search/songs?query=hits&limit=1'), 7000)
     .then(j => { const ok = j && j.data != null; ok ? Health.ok('s:' + b.base) : Health.fail('s:' + b.base); return `${ok ? '✓' : '✗'} ${hostOf(b.base)}`; }, () => { Health.fail('s:' + b.base); return `✗ ${hostOf(b.base)}`; })));
+  const mrEach = await Mirrors.diagnose().catch(() => []);
   const okN = each.filter(x => x[0] === '✓').length + svEach.filter(x => x[0] === '✓').length;
-  lines.push(`${okN} of ${each.length + svEach.length} free routes answered from this device`);
-  if (RELAYS_ON || NATIVE) try { const r = await JSA.songs('ilaiyaraaja', 'free'); step(true, 'JioSaavn relays', `${r.length} songs via ${Src.describe(Src.last)}`); } catch (e) { step(false, 'JioSaavn relays', String(e.message || e).slice(0, 40)); }
+  lines.push(`${okN} of ${each.length + svEach.length} free JioSaavn routes answered from this device`);
+  lines.push(`${mrEach.filter(x => x[0] === '✓').length} of ${mrEach.length} free YouTube mirrors answered (ad-free YouTube Music audio)`);
+  lines.push('(free sources are always on — the switches in app.js only cover your own backup servers)');
+  try { const r = await JSA.songs('ilaiyaraaja', 'free'); step(true, 'JioSaavn relays', `${r.length} songs via ${Src.describe(Src.last)}`); } catch (e) { step(false, 'JioSaavn relays', String(e.message || e).slice(0, 40)); }
   try { const r = await SvC.songs('ilaiyaraaja', 'free'); step(true, 'Free JioSaavn servers', `${r.length} songs via ${hostOf(SvC.best)}`); } catch (e) { step(false, 'Free JioSaavn servers', 'not answering'); }
   let tr = null;
   try { mem.delete('yy:top hits ' + YEAR); const r = await YT.ytSongs('top hits ' + YEAR); tr = r[0]; step(true, 'YouTube Music search', `${r.length} songs`); } catch (e) { step(false, 'YouTube Music search', 'mirrors busy'); }
@@ -4466,14 +4538,17 @@ async function testSources() {
   }
   try { mem.delete('au:tr:week'); const a = await Audius.trending(); step(!!a.length, 'Audius', a.length ? 'working' : 'empty'); } catch (e) { step(false, 'Audius', 'not answering'); }
   try { const r = await Radio.top(); step(!!r.length, 'Live radio', r.length ? 'working' : 'empty'); } catch (e) { step(false, 'Live radio', 'not answering'); }
-  if (WORKERS_ON) {
-  lines.push('', 'BACKUP SERVERS (tunetune-sources.json — only after every free source failed)');
-  if (!BK.servers.length) lines.push('– none listed yet');
-  { const u = 'https://www.jiosaavn.com/api.php?' + new URLSearchParams({ __call: 'autocomplete.get', query: 'hits', _format: 'json', _marker: '0', api_version: '4', ctx: 'web6dot0' });
-    for (const p of JSA.relays('mine')) {
-      try { await JSA.attempt(p, u); step(true, named(p.name, p.host), `working · ${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today`); }
+  lines.push('', 'BACKUP SERVERS (yours — only after every free source failed)');
+  { const mine = JSA.relays('mine'), off = BK.servers.filter(x => !mineOn(x));
+    if (!BK.servers.length) lines.push('– none listed in tunetune-sources.json');
+    else if (!mine.length) lines.push('– switched off in app.js (RELAYS_ON / WORKERS_ON)');
+    const u = 'https://www.jiosaavn.com/api.php?' + new URLSearchParams({ __call: 'autocomplete.get', query: 'hits', _format: 'json', _marker: '0', api_version: '4', ctx: 'web6dot0' });
+    for (const p of mine) {
+      try { await JSA.attempt(p, u); JSA.markOk(p); step(true, named(p.name, p.host), `working · ${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today`); }
       catch (e) { JSA.markBad(p, e); step(false, named(p.name, p.host), e.limit ? 'reached its daily limit' : 'not answering'); }
-    } }
+    }
+    if (off.length && mine.length) lines.push(`– ${plural(off.length, 'server')} switched off in app.js`); }
+  if (WORKERS_ON) {
   lines.push('', `YOUR SERVERS (${Src.on() ? 'on — used after free sources and backup servers' : 'off'})`);
   if (Src.on()) {
     await loadSiteConfig();
@@ -4485,7 +4560,7 @@ async function testSources() {
         for (const p of JSA.relays('cfg')) { try { await JSA.attempt(p, u); JSA.markOk(p); any = true; step(true, named(p.name, p.host), `working · used ${Src.usedToday('cfg')}× today`); } catch (e) { JSA.markBad(p); step(false, named(p.name, p.host), 'not answering'); } }
         Src.state.cfg = any ? 'ok' : 'down'; continue;
       }
-      try { JSA.fails.delete(tier === 'cfg' ? 'config' : 'own'); if (tier === 'own' && !Src.ownServer()) await SvC.songs('hits', 'own'); else await JSA.call({ __call: 'autocomplete.get', query: 'hits' }, tier); Src.state[tier] = 'ok'; step(true, label, 'working'); }
+      try { JSA.fails.delete('own'); if (tier === 'own' && !Src.ownServer()) await SvC.songs('hits', 'own'); else await JSA.call({ __call: 'autocomplete.get', query: 'hits' }, tier); Src.state[tier] = 'ok'; step(true, label, 'working'); }
       catch (e) { Src.state[tier] = 'down'; step(false, label, 'not answering'); }
     }
     UI.ownPill();
@@ -4495,7 +4570,7 @@ async function testSources() {
   if (S.settings.ytPlayer || S.settings.engine === 'player') { try { await Embed.ensure(); step(true, 'YouTube player', 'ready'); } catch (e) { step(false, 'YouTube player', 'blocked on this network'); } }
   else lines.push('– YouTube player — turned off in Advanced');
   BYPASS = false;
-  lines.push('', 'EVERY FREE ROUTE', ...each, ...svEach);
+  lines.push('', 'EVERY FREE ROUTE', ...each, ...svEach, '', 'YOUTUBE MIRRORS', ...mrEach);
   if (Server.ok) lines.unshift(`Home Server: connected (${Server.base.replace(/^https?:\/\//, '')})`, '');
   actionSheet({ head: `<div class="sh col"><div class="m-t">Music sources</div><div class="m-s pre">${esc(lines.join('\n'))}</div></div>`, acts: [], cancel: 'Done' });
 }
@@ -4559,9 +4634,28 @@ function switchTab(t) {
   const v = $('#view'); const cur = nav.stacks[nav.tab]; cur[cur.length - 1].scroll = v.scrollTop;
   if (nav.tab === t) {
     if (cur.length > 1) { cur.length = 1; cur[0].scroll = 0; }
-    else { v.scrollTo({ top: 0, behavior: 'smooth' }); if (t === 'search') setTimeout(() => { const i = $('#sq'); if (i) i.focus(); }, 50); return; }
+    else {
+      // Tapping the tab you're on goes back to the top — every tab the same, Search included.
+      // Search only opens the keyboard on a tap when the page is already at the top (like Spotify / Apple Music);
+      // focusing it while scrolling used to stop the scroll half-way.
+      if (v.scrollTop > 4) { scrollTop0(v); return; }
+      if (t === 'search') { const i = $('#sq'); if (i) { try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } } }
+      return;
+    }
   }
   nav.tab = t; render(); enter('tab');
+}
+// scrolls a page to the top even while it is still gliding from a flick (iPhone and Android keep the old momentum otherwise)
+function scrollTop0(v) {
+  const smooth = S.settings.motion !== false && v.scrollTop < 6000;
+  if (!scrollTop0.wired) { scrollTop0.wired = 1; const stop = () => clearTimeout(scrollTop0.t); v.addEventListener('touchstart', stop, { passive: true }); v.addEventListener('wheel', stop, { passive: true }); }
+  v.style.overflowY = 'hidden';   // stops the momentum scroll at once
+  requestAnimationFrame(() => {
+    v.style.overflowY = '';
+    try { v.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); } catch (e) { v.scrollTop = 0; }
+    // if something interrupted the glide (a late image or a shelf loading), finish the job
+    clearTimeout(scrollTop0.t); scrollTop0.t = setTimeout(() => { if (v.scrollTop > 4 && v.scrollTop < 400) v.scrollTop = 0; }, 900);
+  });
 }
 function restoreScroll() { const e = cv(); if (e.scroll) { const v = $('#view'); if (v.scrollTop < e.scroll) v.scrollTop = e.scroll; } }
 function fill(sel, tok, promise, fn) {
@@ -5056,7 +5150,7 @@ function renderSongs(e, tok) {
     const L = Player.queue.slice(Player.i, Player.i + 5).filter(songs);
     if (L.length) html += sec('Continue listening', rowsHTML(L, reg(L, { from: Player.from || 'Continue listening' })), { sub: Player.from ? `From ${Player.from}` : '', moreHTML: !Player.loaded || Player.el.paused ? `<button class="see cont-go" data-a="contsongs">${I.play}<span>Resume</span></button>` : '' });
   }
-  const recent = dedupeSongs(S.history.filter(songs)).slice(0, 16);
+  const recent = dedupeSongs(hist().filter(songs)).slice(0, 16);
   if (recent.length) html += sec('Recently played', cardsHTML(recent, reg(recent, { from: 'Recently played', hist: true })), { moreK: 'history' });
   const fav = S.liked.filter(songs).slice(0, 16);
   if (fav.length) html += sec('Favorite songs', cardsHTML(fav, reg(fav, { from: 'Favorite Songs' })), { moreK: 'liked' });
@@ -5191,7 +5285,7 @@ const KINDS = {
   offline: { title: 'Offline Mix', icon: 'shuffle', get: () => offlineList(), empty: { icon: 'download', t: 'Nothing saved yet', d: 'Downloads and the songs you play are kept here so they play without internet.' } },
   downloads: { title: 'Downloaded', icon: 'download', get: () => S.downloads, empty: { icon: 'download', t: 'No downloads', d: 'Download songs from their ••• menu to play them offline, even in airplane mode.' } },
   locals: { title: 'On This Device', icon: 'folder', get: () => S.locals, empty: { icon: 'folder', t: 'No device music', d: 'Add MP3, M4A, FLAC, WAV or OGG files from this phone or computer.', btn: ['import', 'Add Music Files'] } },
-  history: { title: 'Recently Played', icon: 'clock', get: () => S.history, empty: { icon: 'clock', t: 'Nothing played yet', d: 'Songs and stations you play show up here.' } },
+  history: { title: 'Recently Played', icon: 'clock', get: () => hist(), empty: { icon: 'clock', t: 'Nothing played yet', d: 'Songs and stations you play show up here.' } },
   trending: { title: 'Trending on Audius', load: e => Audius.trending(e.g || '') },
   under: { title: 'Fresh Underground', load: () => Audius.underground() },
   artist: { title: 'Artist', load: e => Audius.userTracks(e.id) },
@@ -5200,7 +5294,7 @@ const KINDS = {
 const viaLabel = v => !v ? 'Nothing played yet' : v === 'saavn' ? 'JioSaavn (clean audio)' : v === 'preloaded' ? 'Preloaded' : v === 'embed' ? 'YouTube player' : v === 'direct' ? 'Direct audio' : v === 'saved' ? 'Downloaded file' : v === 'preview' ? 'Preview' : v === 'radio' ? 'Live radio' : v === 'audius' ? 'Audius' : 'Audio mirror';
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Late night listening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 async function quickPicks() {
-  const seed = S.history.find(t => t.source === 'saavn' || t.source === 'yt' || t.ytId);
+  const seed = S.history.find(t => !t.yv && (t.source === 'saavn' || t.source === 'yt' || t.ytId));
   if (seed) { try { const r = await YT.related(seed.source === 'saavn' ? seed : { sid: ytIdOf(seed) }); if (r.length) return r; } catch (e) { } }
   return YT.langTop(myLangs()[0]);
 }
@@ -5231,8 +5325,8 @@ function renderHome(e, tok) {
   if (songsOn) html += `<div class="chips pg">${langs.map(L => `<button class="chip" data-a="lang" data-l="${esc(L)}">${esc(L)}</button>`).join('')}<button class="chip ghost" data-a="langs">${I.plus}Languages</button></div>`;
   if (false) html += `<div class="appcard"><img src="icons/icon-192.png" alt=""><div class="ac-tx"><b>Get Tune Tune for Android</b><span>Ad-free audio that keeps playing with the screen off.</span></div><button class="btn sm" data-a="getapp">Get</button><button class="ac-x" data-a="hideapp" aria-label="Dismiss">${I.x}</button></div>`;
   // recently played: songs and podcasts stay apart unless “Mix podcasts with songs” is on
-  const histS = mix ? S.history.filter(t => (t.source === 'podcast' ? podsOn : songsOn)) : (songsOn ? S.history.filter(t => t.source !== 'podcast') : []);
-  const histP = mix ? [] : uniqId(S.history.filter(t => t.source === 'podcast'));
+  const histS = mix ? hist().filter(t => (t.source === 'podcast' ? podsOn : songsOn)) : (songsOn ? hist().filter(t => t.source !== 'podcast') : []);
+  const histP = mix ? [] : uniqId(hist().filter(t => t.source === 'podcast'));
   if (histS.length) { const r = dedupeSongs(histS).slice(0, 16); html += sec('Recently played', cardsHTML(r, reg(r, { from: 'Recently played', hist: true })), { moreK: 'history' }); }
   const hs = S.settings.homeSections;
   if (songsOn && S.settings.homeCont !== false) {
@@ -5418,7 +5512,7 @@ function showSearchHome() {
 }
 function libSearch(q) {
   q = q.toLowerCase(); const pool = new Map();
-  [...S.liked, ...S.downloads, ...S.locals, ...S.history, ...S.playlists.flatMap(p => p.tracks)].forEach(t => {
+  [...S.liked, ...S.downloads, ...S.locals, ...hist(), ...S.playlists.flatMap(p => p.tracks)].forEach(t => {
     if (!pool.has(t.id) && `${t.title} ${t.artist} ${t.album || ''}`.toLowerCase().includes(q)) pool.set(t.id, t);
   });
   return { tracks: [...pool.values()], pls: S.playlists.filter(p => p.name.toLowerCase().includes(q)) };
@@ -5654,7 +5748,7 @@ const Tuner = {
 /* library */
 async function randomAlbum() {
   const seen = new Map();
-  [...S.liked, ...S.history, ...S.downloads, ...Object.values(S.stats.plays || {}).map(p => p.t).filter(Boolean)].forEach(t => {
+  [...S.liked, ...S.history.filter(t => !t.yv), ...S.downloads, ...Object.values(S.stats.plays || {}).map(p => p.t).filter(Boolean)].forEach(t => {
     if (t && t.source === 'saavn' && t.albumId && t.album && !seen.has(t.albumId)) seen.set(t.albumId, { id: t.albumId, title: t.album, art: t.artLarge || t.art, source: 'saavn', kind: 'album' });
   });
   const off = () => { const g = {}; S.downloads.filter(t => t.source !== 'podcast' && t.album).forEach(t => { (g[t.album] = g[t.album] || []).push(t); }); return Object.entries(g).filter(([, l]) => l.length >= 2); };
@@ -5674,14 +5768,14 @@ function renderLibrary() {
   const items = [['liked', 'Favorite Songs', 'heart', KINDS.liked.get().length], ['playlists', 'Playlists', 'playlist', S.playlists.length],
     ['downloads', 'Downloaded', 'download', S.downloads.length], ['offline', 'Offline Mix', 'shuffle', offlineList().length], ['locals', 'On This Device', 'folder', S.locals.length],
     ['podshows', 'Podcasts', 'mic', S.pod.follows.length], ['artists', 'Artists', 'user', S.artists.length], ['mixes', 'Artist & show mixes', 'playlist', (S.colls || []).length],
-    ['stations', 'Saved Stations', 'radio', KINDS.stations.get().length], ['history', 'Recently Played', 'clock', S.history.length], ['replay', 'Your Replay', 'bars', 0]];
+    ['stations', 'Saved Stations', 'radio', KINDS.stations.get().length], ['history', 'Recently Played', 'clock', hist().length], ['replay', 'Your Replay', 'bars', 0]];
   let html = header('Library', { right: nbBtn('newpl', 'plus', 'New playlist') + nbBtn('go', 'gear', 'Settings', 'data-v="settings"') });
   html += `<div class="nl">${items.map(([k, l, ic, n]) => `<div class="nli" data-a="go" data-v="coll" data-k="${k}" role="button" tabindex="0">${I[ic]}<div class="nb2"><span>${l}</span><span class="cnt">${n || ''}</span><span class="chev">${I.chevR}</span></div></div>`).join('')}</div>`;
   html += `<div class="nl"><div class="nli" data-a="randalbum" role="button" tabindex="0">${I.shuffle}<div class="nb2"><span>Play a random album</span><span class="chev">${I.chevR}</span></div></div><div class="nli" data-a="importpl" role="button" tabindex="0">${I.link}<div class="nb2"><span>Import a YouTube playlist</span><span class="chev">${I.chevR}</span></div></div></div>`;
   if (S.playlists.length) html += sec('Your playlists', `<div class="hs">${S.playlists.map(myPlCard).join('')}</div>`);
   if ((S.colls || []).length) html += sec('Your mixes', `<div class="hs">${S.colls.map(mixCard).join('')}</div>`, { moreHTML: '<button class="see" data-a="go" data-v="coll" data-k="mixes">See All</button>' });
-  if (S.history.length) { const r = dedupeSongs(S.history).slice(0, 12); html += sec('Recently played', cardsHTML(r, reg(r, { from: 'Recently played', hist: true })), { moreK: 'history' }); }
-  if (!S.playlists.length && !S.liked.length && !S.history.length) html += emptyState({ icon: 'music', t: 'Your library starts here', d: 'Favorite songs, make playlists, download for offline, or add music files from this device.', btn: ['gosearch', 'Find Music'] });
+  if (hist().length) { const r = dedupeSongs(hist()).slice(0, 12); html += sec('Recently played', cardsHTML(r, reg(r, { from: 'Recently played', hist: true })), { moreK: 'history' }); }
+  if (!S.playlists.length && !S.liked.length && !hist().length) html += emptyState({ icon: 'music', t: 'Your library starts here', d: 'Favorite songs, make playlists, download for offline, or add music files from this device.', btn: ['gosearch', 'Find Music'] });
   return html;
 }
 function renderPlaylists() {
@@ -5764,7 +5858,7 @@ function renderColl(e, tok) {
   const title = e.title || K.title;
   const canDl = ['liked', 'artist', 'trending', 'under', 'history'].includes(e.k);
   const right = (e.k === 'locals' ? nbBtn('import', 'plus', 'Add music files') : '') + (canDl ? nbBtn('dlall', 'download', 'Download all') : '') +
-    (e.k === 'downloads' && S.downloads.length ? nbBtn('clearDl', 'trash', 'Remove all downloads') : '') + (e.k === 'history' && S.history.length ? nbBtn('clearHist', 'trash', 'Clear history') : '');
+    (e.k === 'downloads' && S.downloads.length ? nbBtn('clearDl', 'trash', 'Remove all downloads') : '') + (e.k === 'history' && hist().length ? nbBtn('clearHist', 'trash', 'Clear history') : '');
   let html = header(title, { noLarge: true, right });
   if (K.get) {
     const tr = K.get();
@@ -5964,10 +6058,10 @@ function renderAdvanced() {
   return header('Advanced') +
     sGrp('Music sources',
       sLi({ label: 'Use YouTube’s player as a last resort', hint: 'Only for songs no clean source has. Can show ads and pauses when locked.', ctl: sSw('ytPlayer', s.ytPlayer) }) +
-      sLi({ icon: 'pulse', color: '#30d158', label: 'Free route in use', hint: RELAYS_ON && JSA.via && !JSA.down() ? Src.describe({ tier: 'free', relay: JSA.via }) : SvC.best ? Src.describe({ tier: 'free', relay: SvC.best }) : RELAYS_ON && JSA.down() ? 'Busy — retrying soon' : 'Checking…' }) +
-      sLi({ icon: 'globe', color: '#30d158', label: 'Free sources', hint: `${RELAYS_ON ? (JSA.relays('free').length - 1) + ' relays · ' : ''}${SvC.list('free').length} JioSaavn servers · YouTube mirrors found automatically · ${routeSummary()}` }) +
-      sLi({ icon: 'globe', color: '#0a84ff', label: 'Backup free sources', hint: 'tunetune-sources.json · always on, tried after the free sources · ' + (!BK.p ? 'loading…' : BK.found ? `${RELAYS_ON ? BK.relays.length + ' relays · ' : ''}${SvC.list('backup').length} JioSaavn servers · ${BK.piped.length + BK.inv.length} mirrors` : 'not on this site') + (RELAYS_ON && JSA.viaB ? ' · last used: ' + Src.describe({ tier: 'backup', relay: JSA.viaB }) : '') }) +
-      (WORKERS_ON ? sLi({ icon: 'server', color: '#5e5ce6', label: 'Backup servers', hint: 'tunetune-sources.json → backupServers · used only after every free source failed', value: !BK.p ? '—' : BK.servers.length ? plural(BK.servers.length, 'server') : 'None' }) : '') +
+      sLi({ icon: 'pulse', color: '#30d158', label: 'Free route in use', hint: JSA.via && !JSA.down() ? Src.describe({ tier: 'free', relay: JSA.via }) : SvC.best ? Src.describe({ tier: 'free', relay: SvC.best }) : JSA.down() ? 'Busy — retrying soon' : 'Checking…' }) +
+      sLi({ icon: 'globe', color: '#30d158', label: 'Free sources', hint: `${JSA.relays('free').filter(p => p.id !== 'direct').length} relays · ${SvC.list('free').length} JioSaavn servers · YouTube mirrors found automatically · ${routeSummary()}` }) +
+      sLi({ icon: 'globe', color: '#0a84ff', label: 'Backup free sources', hint: 'tunetune-sources.json · always on, tried after the free sources · ' + (!BK.p ? 'loading…' : BK.found ? `${JSA.relays('backup').length} relays · ${SvC.list('backup').length} JioSaavn servers · ${BK.piped.length + BK.inv.length} mirrors` : 'not on this site') + (JSA.viaB ? ' · last used: ' + Src.describe({ tier: 'backup', relay: JSA.viaB }) : '') }) +
+      (WORKERS_ON || RELAYS_ON ? sLi({ icon: 'server', color: '#5e5ce6', label: 'Backup servers', hint: 'tunetune-sources.json → backupServers · used only after every free source failed', value: !BK.p ? '—' : JSA.relays('mine').length ? plural(JSA.relays('mine').length, 'server') : 'None' }) : '') +
       JSA.relays('mine').map(p => sLi({ label: p.name, small: true, hint: `${hostHint(p.host)}${Use.n('r:' + p.id)}${p.cap ? ' of ' + p.cap : ''} used today on this device`, value: Use.full('r:' + p.id, p.cap) ? 'Paused till tomorrow' : Date.now() < (JSA.limitUntil[p.id] || 0) ? 'Reached its limit' : JSA.bad(p) ? 'Not answering' : (Src.last.tier === 'mine' && Src.last.relay === p.id) ? 'In use' : 'Ready' })).join('') +
       (WORKERS_ON ? sLi({ icon: 'server', color: Src.on() ? '#30d158' : '#8e8e93', label: 'My server', hint: 'Only used after every free source failed, before YouTube', ctl: sSw('ownSrc', Src.on()) }) +
       sLi({ label: 'tunetune-config.json', value: !CFG.p ? '—' : CFG.found ? (CFG.servers.length ? `${plural(CFG.servers.length, 'server')}${Src.on() ? ' · ' + srvState(Src.state.cfg) : ' · off'}` : 'Free sources only') : 'Not on this site' }) +
@@ -6093,7 +6187,13 @@ const Actions = {
   mood(el, d) { go('coll', { k: 'mood', m: d.m, title: d.m }); },
   chart(el, d) { go('coll', { k: 'chart', r: d.r, title: d.title || 'Charts' }); },
   ytcat(el, d) { go('coll', { k: 'ytcat', p: d.p, title: d.title }); },
-  back() { history.back(); },
+  // The ‹ Back button follows the browser history (so Android's back gesture and the button agree). Browsers may skip a
+  // history step that wasn't made by a tap — then nothing happens, so after a moment the page is popped directly.
+  back() {
+    const tab = nav.tab, n = nav.stacks[tab].length; if (n < 2) return;
+    backWait = 1; history.back();
+    setTimeout(() => { if (!backWait) return; backWait = 0; if (nav.tab === tab && nav.stacks[tab].length === n) { popView(); lateBack = Date.now(); } }, 380);
+  },
   toggle() { Player.toggle(); }, next() { Player.next(); }, prev() { Player.prev(); },
   opennp() { openNP(); }, npclose() { closeNP(); },
   shuffle() { if (!Player.shuffle) Player.setShuffle(true); else if (!Player.smart) Player.setSmart(true); else Player.setShuffle(false); }, repeat() { Player.cycleRepeat(); },
@@ -6147,7 +6247,7 @@ const Actions = {
     el.classList.toggle('on', ytOn()); el.setAttribute('aria-checked', String(ytOn()));
     const e = cv(); if (!ytOn() && e.seg === 'yt') e.seg = 'all';
     const sg = $('#sseg'); if (sg) sg.innerHTML = schTabs(e);
-    toast(ytOn() ? 'YouTube results on' : 'YouTube results off');
+    toast(ytOn() ? 'YouTube results on — YouTube videos show on Home and in Recently Played' : 'YouTube results off — YouTube videos are hidden from Home and Recently Played');
     if (e.q && e.q.trim()) searchInput(e.q);
   },
   sseg(el, d) { const e = cv(); e.seg = d.s; $$('#sseg .chip').forEach(b => b.classList.toggle('on', b === el)); runSearch(e); },
@@ -6190,7 +6290,7 @@ const Actions = {
     downloadMany(tr);
   },
   import() { $('#f-audio').click(); },
-  gosearch() { switchTab('search'); setTimeout(() => { const i = $('#sq'); if (i) i.focus(); }, 60); },
+  gosearch() { if (nav.tab !== 'search' || nav.stacks.search.length > 1) switchTab('search'); setTimeout(() => { const v = $('#view'); if (v) v.scrollTop = 0; const i = $('#sq'); if (i) { try { i.focus({ preventScroll: true }); } catch (e) { i.focus(); } } }, 60); },
   theme(el, d) { S.settings.theme = d.t; save(); applyTheme(); softRender(); },
   accent(el, d) { S.settings.accent = d.c; save(); applyTheme(); softRender(); },
   quality(el, d) { S.settings.quality = d.q; Streams.c.clear(); save(); softRender(); toast(`Streaming quality: ${el.textContent}`); },
@@ -6547,7 +6647,11 @@ document.addEventListener('keydown', e => {
   else if (k === '/') { pre(); Actions.gosearch(); }
   else if (k === '?') showKeys();
 });
+let backWait = 0, lateBack = 0;
 addEventListener('popstate', () => {
+  backWait = 0;
+  if (lateBack && Date.now() - lateBack < 1500) { lateBack = 0; return; }   // the back step arrived late — the page was already popped
+  lateBack = 0;
   if (ignorePop > 0) { ignorePop--; return; }
   if (sheetOpen) { closeSheet(); history.pushState({ v: 1 }, ''); return; }
   if (npOpen) { closeNP(true); return; }

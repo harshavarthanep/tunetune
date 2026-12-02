@@ -833,7 +833,7 @@ body:not(.has-track) #view{padding-bottom:calc(var(--tab-h) + var(--sabx) + 14px
   :root{--tab-h:0px;--side:calc(68px + var(--sal));--pad:18px}
   #tabs{top:0;bottom:0;right:auto;width:var(--side);height:auto;flex-direction:column;justify-content:center;gap:4px;padding:calc(var(--sat) + 6px) 4px 8px var(--sal);border-top:0;border-right:.5px solid var(--sep)}
   .tab{flex:none;padding:6px 0;font-size:9.5px}.tab .ic{width:23px;height:23px}
-  #view{padding-left:var(--side);padding-bottom:calc(var(--mini-h) + 24px)}
+  #view{padding-left:0;padding-bottom:calc(var(--mini-h) + 24px)}   /* #view already starts after the side rail (left:var(--side)) — no second gap */
   body:not(.has-track) #view{padding-bottom:20px}
   #mini{left:calc(var(--side) + 8px);right:calc(8px + var(--sar));bottom:calc(6px + var(--sabx))}
   .np-in{max-width:none;display:grid;column-gap:28px;padding:calc(var(--sat) + 6px) calc(var(--sar) + 22px) calc(var(--sabx) + 6px) calc(var(--sal) + 22px);
@@ -1284,7 +1284,7 @@ html.still .pop,html.still #sheet .sa,html.still #sheet .sg > *,html.still #toas
 }
 #view.narrow .grp{overflow:hidden}
 .li .lb{min-width:0}
-.li .lx{min-width:0;overflow-wrap:anywhere}
+.li .lx{min-width:0;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 .li .lv{max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seg{min-width:0;overflow:hidden}
 .seg button{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1957,3 +1957,38 @@ html.still .roll .mq-i,html.still .roll{animation-duration:calc(var(--mqd,10s) *
 @media (min-width:600px){.w-stage{height:min(92vh,860px);border-radius:28px;overflow:hidden}.w-slide{border-radius:28px}}
 @media (prefers-reduced-motion:reduce){.w-slide{animation:none}.w-bars i.now b{animation:none;width:100%}}
 .w-pill{background:linear-gradient(135deg,#ff2d55,#5e1dff)!important;color:#fff!important}
+
+/* ================= v1.1 fixes: every screen lines up ================= */
+/* tiny screens (folded phones' cover screens, 280–360px): the back label gives way to the page title, values never squeeze labels */
+@media (max-width:360px){
+  #view.scrolled .nb-back span{opacity:0;max-width:0}
+  .nb-t{max-width:60vw}
+  .li .lv{max-width:36%}
+  .li .lx{font-size:15.5px}
+  .tile span{font-size:14px}
+}
+@media (max-width:330px){
+  .np-meta{gap:4px}
+  .np-meta .np-ib{width:34px;height:34px}
+  .np-meta .np-ib .ic{width:21px;height:21px}
+}
+@media (max-width:300px){
+  :root{--pad:12px}
+  .li .lv{max-width:30%;font-size:14px}
+  .sfield input{font-size:15px}
+}
+/* phones sideways (and short windows): smaller page titles so there is room for the content */
+@media (orientation:landscape) and (max-height:560px){
+  .lt{font-size:28px;margin-top:2px;margin-bottom:6px}
+  .greet{margin-top:0}
+  #view .sbar{padding-top:4px;padding-bottom:6px}
+  .sp > .sg,.sp > .sa-list{min-height:0}
+}
+/* foldables and small tablets in landscape (wide but not tall): keep the rail compact and lists readable */
+@media (orientation:landscape) and (min-height:561px) and (max-width:1099px){
+  #view.narrow .grp,#view.narrow .grp-t,#view.narrow .grp-f,#view.narrow .pad{max-width:760px}
+}
+/* the very wide: settings and lists don't stretch edge to edge */
+@media (min-width:1600px){
+  #view > .rows,#view .sec .rows{max-width:1400px}
+}

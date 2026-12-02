@@ -49,11 +49,26 @@ your own server, then the tunetune-config musicServer → YouTube player. A rout
 in a row, and down routes are re-checked when the app starts and (at most every 3 minutes) while you use it — no
 background timers. Set-up steps for backup servers: `relays/README.md`.
 
+## Owner switches (top of `app.js`)
+`RELAYS_ON` and `WORKERS_ON` only turn **your own backup servers** on or off — `RELAYS_ON` for your Relay Relay servers
+(`"type": "relay"` in `backupServers`), `WORKERS_ON` for your Cloudflare Workers / Apps Script, the `musicServer` and *My server*.
+Free sources (public relays, free JioSaavn servers, Piped / Invidious mirrors, Audius) are **always on**, so
+*Test music sources* shows the same free routes whichever way the switches are set.
+
+## About 100 free sources
+`tunetune-sources.json` lists ~90 free routes (relays, JioSaavn servers, YouTube mirrors) on top of the ones built
+into `app.js`, and the app also picks up new YouTube mirrors from the public instance lists by itself. Only a few are
+asked at a time — the one that answered last goes first — and dead ones are remembered and skipped, so a long list
+doesn't slow anything down. When a free JioSaavn server can't be reached straight from the browser, the app asks it
+through a free relay instead.
+
 ## Mixes, karaoke and customising
 * **Artist & show mixes** — on any artist or podcast show page tap the mix button. Mixes update themselves, can be
   filtered, sorted (shows: continue where you left by default), pinned to Home, downloaded and shared as a link.
   Artists and shows are never mixed, and mixes stay apart from normal playlists.
 * **Karaoke** — ⋯ menu, the lyrics bar or Car Mode. Turns the lead vocals down for songs (never podcasts or radio).
+* **Search → Include YouTube** — when on, YouTube videos you play also show on Home and in Recently Played; switch it
+  off and they're hidden again (nothing is deleted). They never shape mixes, Replay or autoplay.
 * **Settings → Home & tabs / Offline** — choose what Home, Podcasts and the Search page show, and keep songs and podcasts apart. Tabs: Home · Songs · Search · Podcasts · Library — Search also has everything to browse (charts, languages, moods, genres, podcasts, radio) under the search bar.
 * **Backup** — Settings → Export Backup saves everything except your name; Import restores it on any device.
 

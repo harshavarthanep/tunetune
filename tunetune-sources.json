@@ -1,5 +1,5 @@
 {
-  "_readme": "Order every song follows: built-in free sources → the free lists in this file → the free lists in tunetune-config.json → your backupServers (one by one) → with My server on: your own server, then the tunetune-config musicServer → YouTube player. relays / saavnServers / piped / invidious = FREE public sources (dead ones are skipped automatically and re-checked later; a route is only called down after two failures in a row). backupServers = YOUR own free servers (Cloudflare Workers on other accounts, Google Apps Script) — used only when every free source has failed. Replace XXXX with your real link; entries still containing XXXX are ignored. dailyCap = how many times one device may use it per day. Set-up: relays/README.md. Relays use {url} where the link goes: …?url={url} (encoded) or …/{url} (as is). Settings → Test music sources shows ✓/✗ for every route.",
+  "_readme": "Order every song follows: built-in free sources → the free lists in this file → the free lists in tunetune-config.json → your backupServers (one by one) → with My server on: your own server, then the tunetune-config musicServer → YouTube player. relays / saavnServers / piped / invidious = FREE public sources: ALWAYS used, no switch turns them off. Dead ones are skipped automatically, re-checked later, and only a few are asked at a time (the one that answered last goes first), so a long list costs nothing. backupServers = YOUR own servers, used only when every free source has failed. \"type\": \"relay\" = a Relay Relay server (RELAYS_ON in app.js), \"type\": \"worker\" = a Cloudflare Worker / Apps Script (WORKERS_ON in app.js). Replace XXXX with your real link; entries still containing XXXX are ignored. dailyCap = how many times one device may use it per day. Relays use {url} where the link goes: …?url={url} (encoded) or …/{url} (as is). Settings → Music Sources → Test music sources shows ✓/✗ for every route.",
   "relays": [
     {
       "name": "corsproxy.io",
@@ -72,19 +72,83 @@
     {
       "name": "go-between",
       "url": "https://gobetween.oklabs.org/pipe/{url}"
+    },
+    {
+      "name": "Hexlet AllOrigins (raw)",
+      "url": "https://allorigins.hexlet.app/raw?url={url}"
+    },
+    {
+      "name": "Hexlet AllOrigins (get)",
+      "url": "https://allorigins.hexlet.app/get?url={url}"
+    },
+    {
+      "name": "CodeTabs",
+      "url": "https://api.codetabs.com/v1/proxy/?quest={url}"
+    },
+    {
+      "name": "CORS Anywhere (Cloudflare test)",
+      "url": "https://test.cors.workers.dev/?{url}"
+    },
+    {
+      "name": "Jina reader",
+      "url": "https://r.jina.ai/{url}"
+    },
+    {
+      "name": "TechZ proxy",
+      "url": "https://proxy.techzbots1.workers.dev/?u={url}"
+    },
+    {
+      "name": "thebugging",
+      "url": "https://thebugging.com/apis/cors-proxy/?url={url}"
+    },
+    {
+      "name": "cooks.fyi",
+      "url": "https://cors-proxy.cooks.fyi/{url}"
+    },
+    {
+      "name": "CORS Anywhere (Azure)",
+      "url": "https://cors-anywhere.azurewebsites.net/{url}"
+    },
+    {
+      "name": "zme.ink",
+      "url": "https://cors.zme.ink/{url}"
+    },
+    {
+      "name": "Corsfix",
+      "url": "https://proxy.corsfix.com/?{url}"
+    },
+    {
+      "name": "cors.eu.org",
+      "url": "https://cors.eu.org/{url}"
+    },
+    {
+      "name": "WhateverOrigin",
+      "url": "https://whateverorigin.org/get?url={url}"
+    },
+    {
+      "name": "yacdn",
+      "url": "https://yacdn.org/proxy/{url}"
     }
   ],
   "saavnServers": [
+    "https://saavnx.vercel.app/api",
+    "https://saavn.sumit.co/api",
+    "https://shnwazdev-jiosaavn-apii.vercel.app/api",
     "https://jiosaavn-api-ts.vercel.app/api",
     "https://jiosaavn-api-2-harsh-patel.vercel.app/api",
     "https://saavn-api-sigma.vercel.app/api",
     "https://jiosaavnapi.vercel.app",
-    "https://saavn.sumit.co/api",
     "https://jio.shnwaz.dev/api",
     "https://saavn.me",
     "https://jiosaavn-api-privatecvc2.vercel.app",
     "https://jiosaavn-api-codyandersan.vercel.app",
-    "https://jiosaavn-api.vercel.app"
+    "https://jiosaavn-api.vercel.app",
+    "https://shnwazdevjiosaavn.vercel.app/api",
+    "https://jiosavan-api2.vercel.app/api",
+    "https://saavan-api-psi.vercel.app/api",
+    "https://saavn.dev/api",
+    "https://jiosaavn-api-privatecvc.vercel.app",
+    "https://jiosaavn-api-sumit.vercel.app/api"
   ],
   "piped": [
     "https://pipedapi.kavin.rocks",
@@ -96,11 +160,20 @@
     "https://pipedapi.reallyaweso.me",
     "https://piped-api.privacy.com.de",
     "https://pipedapi.nosebs.ru",
-    "https://api.piped.yt"
+    "https://api.piped.yt",
+    "https://pipedapi-libre.kavin.rocks",
+    "https://pipedapi.owo.si",
+    "https://piped-api.codespace.cz",
+    "https://pipedapi.darkness.services",
+    "https://pipedapi.orangenet.cc",
+    "https://pipedapi.drgns.space",
+    "https://piped-api.lunar.icu"
   ],
   "invidious": [
     "https://inv.nadeko.net",
     "https://invidious.nerdvpn.de",
+    "https://yt.chocolatemoo53.com",
+    "https://invidious.tiekoetter.com",
     "https://yewtu.be",
     "https://invidious.f5.si",
     "https://iv.melmac.space",
@@ -108,53 +181,70 @@
     "https://inv.tux.pizza",
     "https://invidious.protokolla.fi",
     "https://yt.artemislena.eu",
-    "https://invidious.lunar.icu"
+    "https://invidious.lunar.icu",
+    "https://iv.ggtyler.dev",
+    "https://invidious.jing.rocks",
+    "https://invidious.privacydev.net",
+    "https://inv.in.projectsegfau.lt",
+    "https://invidious.materialio.us",
+    "https://iv.datura.network",
+    "https://invidious.perennialte.ch",
+    "https://yt.drgnz.club"
   ],
   "backupServers": [
     {
       "name": "Relay Relay 1",
       "url": "https://relay-relay.harshavarthan-e.workers.dev/proxy?url={url}",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "relay"
     },
     {
       "name": "Cloudflare 2",
       "url": "https://tunetune.monisha-s-665.workers.dev/",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "worker"
     },
     {
       "name": "Cloudflare 3",
       "url": "https://tunetune.mohammadajmal-kt.workers.dev",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "worker"
     },
     {
       "name": "Cloudflare 4",
       "url": "https://tunetune.yugeshraja-ps.workers.dev/",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "worker"
     },
     {
       "name": "Cloudflare 5",
       "url": "https://tunetune.wild-butterfly-9491.workers.dev/",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "worker"
     },
     {
       "name": "Cloudflare 6",
       "url": "https://tunetune.XXXX.workers.dev",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "worker"
     },
     {
       "name": "Relay Relay 2",
       "url": "https://relay-relay.wild-butterfly1-9491.workers.dev/proxy?url={url}",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "relay"
     },
     {
       "name": "Cloudflare 7",
       "url": "https://tunetune.XXXX.workers.dev",
-      "dailyCap": 3000
+      "dailyCap": 3000,
+      "type": "worker"
     },
     {
       "name": "Google relay",
       "url": "https://script.google.com/macros/s/XXXX/exec?url={url}",
-      "dailyCap": 1500
+      "dailyCap": 1500,
+      "type": "worker"
     }
   ]
 }
