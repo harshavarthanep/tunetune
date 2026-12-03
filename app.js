@@ -2087,12 +2087,83 @@ document.addEventListener('scroll', e => {
 }, { passive: true, capture: true });
 
 
-/* ================= Android app: native lock-screen controls + background service ================= */
-const NativeMS = (() => {
-  if (!IS_CAP) return null;
-  try { return window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('MediaSession') : (window.Capacitor.Plugins || {}).MediaSession || null; } catch (e) { return null; }
-})();
-const nms = (fn, arg, h) => { try { const r = h ? NativeMS[fn](arg, h) : NativeMS[fn](arg); if (r && r.catch) r.catch(() => { }); } catch (e) { } };
+/* ================= Android app: lock screen, notification, headphone & Bluetooth controls + background service =================
+   TuneMediaPlugin (build/android-extra/java) shows the player the way Spotify does: cover art, a progress bar that moves
+   on its own and can be dragged, previous / play-pause / next and a heart (podcasts: back / forward). We send one
+   snapshot of what's playing whenever something changes; button presses come back as "action" events. */
+const NativeMedia = {
+  p: null, ready: false, key: '', last: null, at: 0, artKey: '', artData: '', artBusy: '', fixT: 0,
+  init() {
+    if (this.ready || !IS_CAP) return; this.ready = true;
+    const C = window.Capacitor;
+    try { if (C.isPluginAvailable && !C.isPluginAvailable('TuneMedia')) return; this.p = C.registerPlugin('TuneMedia'); } catch (e) { this.p = null; return; }
+    try { const r = this.p.addListener('action', e => this.act(e || {})); if (r && r.catch) r.catch(() => { }); } catch (e) { }
+  },
+  act(e) {
+    const P = Player, a = e.action;
+    try {
+      if (a === 'play') P.remotePlay();
+      else if (a === 'pause') { if (P.loading && P.wantPlay) P.toggle(); else P.userPause(); }
+      else if (a === 'toggle') P.toggle();
+      else if (a === 'next') P.next();
+      else if (a === 'prev') P.prev();
+      else if (a === 'seekto' && e.seekTime != null) P.seek(+e.seekTime);
+      else if (a === 'rewind') P.seek(P.pos() - (+S.settings.podBack || 15));
+      else if (a === 'forward') P.seek(P.pos() + (+S.settings.podFwd || 30));
+      else if (a === 'like' && P.cur) toggleLike(P.cur);
+    } catch (err) { warn('media button', err); }
+    // the lock screen shows the new state at once; a moment later the player's real state wins
+    clearTimeout(this.fixT); this.fixT = setTimeout(() => this.sync(true), 900);
+  },
+  art(t) {
+    const u = artOf(t, true) || '';
+    if (/^https?:/.test(u)) return u.replace('/maxresdefault.jpg', '/hqdefault.jpg');
+    if (/^data:image\/(png|jpe?g|webp)/.test(u)) return u.length < 600000 ? u : '';
+    if (/^blob:/.test(u)) {   // a song on this phone, or a download: hand Android a small copy of its cover
+      if (this.artKey === u) return this.artData;
+      if (this.artBusy !== u) { this.artBusy = u; this.blobArt(u); }
+    }
+    return '';
+  },
+  blobArt(u) {
+    const img = new Image(), done = data => { if (this.artBusy !== u) return; this.artBusy = ''; this.artKey = u; this.artData = data; if (data) this.sync(true); };
+    img.onload = () => {
+      try {
+        const k = Math.min(1, 400 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); done(c.toDataURL('image/jpeg', 0.86));
+      } catch (e) { done(''); }
+    };
+    img.onerror = () => done('');
+    img.src = u;
+  },
+  sync(force) {
+    if (!this.p) return;
+    const P = Player, t = P.cur;
+    if (!t) { if (this.last) { this.last = null; this.key = ''; this.call('stop'); } return; }
+    const a = P.el, playing = P.loaded && !a.paused, busy = P.loading && P.wantPlay;
+    if (playing || busy) this.played = true;
+    if (!this.played) return;   // no lock-screen player for a song that was only restored, until it's played
+    // while a new song is loading, the audio element still holds the old one's time and length
+    if (!P.loading) this.newId = ''; else if (this.last && this.lastId !== t.id) this.newId = t.id;
+    const fresh = P.loading && this.newId === t.id;
+    const dur = !fresh && !t.live && isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+    const pod = t.source === 'podcast';
+    const s = {
+      title: t.title || '', artist: t.artist || '', album: t.live ? 'Live Radio' : (t.album || TITLE), art: this.art(t),
+      state: playing || busy ? 'playing' : 'paused', position: Math.max(0, fresh ? (+P.resumeAt || 0) : (+P.pos() || 0)), duration: dur, rate: +a.playbackRate || 1,
+      live: !!t.live, podcast: pod, liked: isLiked(t.id), likeable: !pod, back: +S.settings.podBack || 15, forward: +S.settings.podFwd || 30,
+    };
+    const key = [t.id, s.title, s.artist, s.album, s.art.length, s.art.slice(0, 160), s.state, Math.round(dur), s.live, s.liked, s.rate, s.back, s.forward].join('|');
+    const now = Date.now(), L = this.last;
+    const expect = L ? L.position + (L.state === 'playing' ? (now - this.at) / 1000 * L.rate : 0) : 0;
+    // only when something changed, the position jumped (a seek, Previous restarting the song), or every 30 s to stay exact
+    if (!force && key === this.key && Math.abs(expect - s.position) < 2 && now - this.at < 30000) return;
+    this.key = key; this.last = s; this.at = now; this.lastId = t.id;
+    this.call('update', s);
+  },
+  call(fn, arg) { try { const r = this.p[fn](arg); if (r && r.catch) r.catch(() => { }); } catch (e) { } },
+};
 
 /* ================= registries for on-screen lists ================= */
 const REG = new Map(); let regN = 0;
@@ -2820,14 +2891,7 @@ const Player = {
     }, 150);
   },
   session() {
-    if (NativeMS) {
-      const H = {
-        play: () => this.remotePlay(), pause: () => this.userPause(), stop: () => this.userPause(),
-        previoustrack: () => this.prev(), nexttrack: () => this.next(), seekto: d => this.seek(d && d.seekTime),
-        seekbackward: d => this.seek(this.el.currentTime - ((d && d.seekOffset) || 10)), seekforward: d => this.seek(this.el.currentTime + ((d && d.seekOffset) || 10)),
-      };
-      for (const [action, fn] of Object.entries(H)) nms('setActionHandler', { action }, fn);
-    }
+    NativeMedia.init();
     if (!('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession; const h = (n, f) => { try { ms.setActionHandler(n, f); } catch (e) { } };
     h('play', () => this.remotePlay());
@@ -2860,17 +2924,14 @@ const Player = {
   meta(t) {
     this.seekBtns(!!(t && t.source === 'podcast'));
     const art = artOf(t, true);
-    if (NativeMS) {
-      const src = /^https?:/.test(art) ? art.replace('/maxresdefault.jpg', '/hqdefault.jpg') : '';
-      nms('setMetadata', { title: t.title, artist: t.artist, album: t.live ? 'Live Radio' : (t.album || TITLE), artwork: src ? [{ src, sizes: '512x512', type: 'image/jpeg' }] : [] });
-    }
+    NativeMedia.sync(true);
     if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
     const artwork = art.startsWith('data:image/svg') ? [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] : [{ src: art, sizes: '512x512' }, { src: artOf(t), sizes: '256x256' }];
     try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.live ? 'Live Radio' : (t.album || TITLE), artwork }); } catch (e) { }
   },
   posState() {
+    NativeMedia.sync();
     const a = this.el; if (!isFinite(a.duration) || !a.duration || (this.cur && this.cur.live)) return;
-    if (NativeMS) nms('setPositionState', { duration: a.duration, playbackRate: a.playbackRate || 1, position: Math.min(a.currentTime, a.duration) });
     if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
     try { navigator.mediaSession.setPositionState({ duration: a.duration, playbackRate: a.playbackRate || 1, position: Math.min(a.currentTime, a.duration) }); } catch (e) { }
   },
@@ -2943,6 +3004,7 @@ const UI = {
     if (npOpen) panelRefresh();
   },
   like() {
+    NativeMedia.sync();
     const t = Player.cur; const on = !!(t && isLiked(t.id)); const b = $('#np-like'); if (!b) return;
     const was = b.getAttribute('aria-pressed') === 'true';
     b.innerHTML = on ? I.heartFill : I.heart; b.setAttribute('aria-pressed', String(on));
@@ -2963,7 +3025,7 @@ const UI = {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing || busy ? 'playing' : 'paused';
     if (Party.on) Party.ui();
     if (window.ttDesktop && window.ttDesktop.playing) { const on = !!(playing || busy); if (on !== this.deskOn) { this.deskOn = on; window.ttDesktop.playing(on); } }
-    if (NativeMS && Player.cur) { const st = playing || busy ? 'playing' : 'paused'; if (st !== this.lastNative) { this.lastNative = st; nms('setPlaybackState', { playbackState: st }); } }
+    NativeMedia.sync();
     $('#np').classList.toggle('pod', !!(Player.cur && Player.cur.source === 'podcast'));
     const qb = $('#np-qb'); if (qb) { const h = Player.cur ? badgeHTML(Player.cur) : ''; if (qb.dataset.h !== h) { qb.dataset.h = h; qb.innerHTML = h; const x = qInfo(Player.cur); qb.className = 'qbadge t-' + x.tier; this.fitChips(); } }
     const sp = $('#np-slp'); if (sp) { const on = !!(Player.sleepAt || Player.sleepEnd || Player.sleepSongs); if (sp.classList.contains('on') !== on) { sp.classList.toggle('on', on); UI.fitChips(); } if (on) { const left = Player.sleepSongs ? plural(Player.sleepSongs, 'song') : Player.sleepEnd ? (Player.sleepEnd === 'list' ? 'List end' : 'At end') : fmt(Math.max(0, (Player.sleepAt - Date.now()) / 1000)); const lb = sp.querySelector('span'); if (lb.textContent !== left) lb.textContent = left; } }
@@ -3428,6 +3490,16 @@ function lyrTick(cur, force) {
 }
 
 /* ================= Sing Along — full-screen lyrics that light up word by word with the song ================= */
+// each word gets its share of the line (by letters), so the fill runs through the words in reading order
+function singWords(text) {
+  const parts = String(text).split(/(\s+)/), total = String(text).replace(/\s+/g, '').length || 1; let n = 0;
+  return parts.map(w => {
+    if (!w) return '';
+    if (/^\s+$/.test(w)) return ' ';
+    const a = n / total; n += w.length;
+    return `<span class="sgw" data-s="${a.toFixed(4)}" data-e="${(n / total).toFixed(4)}">${esc(w)}</span>`;
+  }).join('');
+}
 const Sing = {
   on: false, id: '', k: -2, raf: 0,
   async open() {
@@ -3444,7 +3516,7 @@ const Sing = {
     this.id = t.id; this.k = -2;
     const ok = r && r.id === t.id && r.synced && r.synced.length;
     o.innerHTML = `<img class="sg-bg" src="${esc(artOf(t, true))}" alt=""><div class="sg-top"><img class="sg-art" src="${esc(artOf(t))}" alt=""><div class="sg-t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button class="sg-x" data-a="singclose" aria-label="Close Sing Along">${I.x}</button></div>
-      <div class="sg-lines" id="sg-lines">${ok ? r.synced.map(l => `<p class="sg-l" data-a="lyseek" data-t="${l.t}">${l.text ? esc(l.text) : '♪'}</p>`).join('') + '<div class="sg-pad"></div>' : `<p class="sg-none">Finding lyrics…</p>`}</div>
+      <div class="sg-lines" id="sg-lines">${ok ? r.synced.map(l => `<p class="sg-l${/[\u0590-\u08FF]/.test(l.text || '') ? ' rtl' : ''}" dir="auto" data-a="lyseek" data-t="${l.t}">${singWords(l.text || '♪')}</p>`).join('') + '<div class="sg-pad"></div>' : `<p class="sg-none">Finding lyrics…</p>`}</div>
       <div class="sg-bot"><button class="sg-b" data-a="prev" aria-label="Previous">${I.prev}</button><button class="sg-b sg-pp" id="sg-pp" data-a="toggle" aria-label="Play or pause">${I.pause}</button><button class="sg-b" data-a="next" aria-label="Next">${I.next}</button></div>`;
     this.hasLines = !!ok;
   },
@@ -3460,10 +3532,15 @@ const Sing = {
     for (let j = 0; j < L.length; j++) { if (L[j].t <= cur + 0.15) k = j; else break; }
     const ps = $$('#sg-lines .sg-l'); if (!ps.length) return;
     if (k !== this.k) {
-      this.k = k; ps.forEach((p, j) => { p.classList.toggle('on', j === k); p.classList.toggle('past', j < k); if (j !== k) p.style.removeProperty('--p'); });
+      this.k = k; ps.forEach((p, j) => { p.classList.toggle('on', j === k); p.classList.toggle('past', j < k); });
+      this.ws = k >= 0 && ps[k] ? [...ps[k].querySelectorAll('.sgw')] : [];
       const el = ps[k], box = $('#sg-lines'); if (el && box) box.scrollTo({ top: el.offsetTop - box.clientHeight * 0.36, behavior: 'smooth' });
     }
-    if (k >= 0 && ps[k]) { const end = L[k + 1] ? L[k + 1].t : L[k].t + 4; const f = clamp((cur - L[k].t) / Math.max(0.4, (end - L[k].t) * 0.92), 0, 1); ps[k].style.setProperty('--p', (f * 100).toFixed(1) + '%'); }
+    if (k >= 0 && ps[k]) {
+      const end = L[k + 1] ? L[k + 1].t : L[k].t + 4; const f = clamp((cur - L[k].t) / Math.max(0.4, (end - L[k].t) * 0.92), 0, 1);
+      // word by word, so a line that wraps onto two rows fills the first row before the second
+      for (const w of this.ws || []) { const a = +w.dataset.s, b = +w.dataset.e, v = (clamp((f - a) / Math.max(0.0001, b - a), 0, 1) * 100).toFixed(1) + '%'; if (w._p !== v) { w._p = v; w.style.setProperty('--p', v); } }
+    }
   },
   close() { if (!this.on) return; this.on = false; cancelAnimationFrame(this.raf); const o = $('#sing'); if (o) o.classList.remove('open'); document.body.classList.remove('sing-open'); },
 };

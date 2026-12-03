@@ -1904,7 +1904,10 @@ html.still .roll .mq-i,html.still .roll{animation-duration:calc(var(--mqd,10s) *
 .sg-pad{height:50vh}
 .sg-l{margin:0 0 .55em;font-size:clamp(26px,6.4vw,46px);font-weight:800;line-height:1.18;letter-spacing:-.5px;color:rgba(255,255,255,.32);cursor:pointer;transition:color .3s,transform .35s cubic-bezier(.2,.9,.25,1);transform-origin:left center}
 .sg-l.past{color:rgba(255,255,255,.5)}
-.sg-l.on{--p:0%;color:transparent;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.38) var(--p));-webkit-background-clip:text;background-clip:text;transform:scale(1.03)}
+.sg-l.on{color:rgba(255,255,255,.38);transform:scale(1.03)}
+.sg-l.on .sgw{--p:0%;color:transparent;background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.38) var(--p));-webkit-background-clip:text;background-clip:text;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.sg-l.on.rtl .sgw{background:linear-gradient(270deg,#fff var(--p),rgba(255,255,255,.38) var(--p));-webkit-background-clip:text;background-clip:text}
+.sg-l.rtl{transform-origin:right center}
 .sg-none{margin-top:20vh;text-align:center;font-size:18px;opacity:.75}
 .sg-bot{display:flex;justify-content:center;align-items:center;gap:34px;padding:12px 0 calc(var(--sab,0px) + 22px)}
 .sg-b{width:52px;height:52px;display:grid;place-items:center;color:#fff}

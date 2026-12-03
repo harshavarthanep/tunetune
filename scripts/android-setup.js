@@ -48,6 +48,9 @@ if (!m.includes('android:scheme="tunetune"')) {
   const i = m.indexOf('</intent-filter>');
   if (i > 0) m = m.slice(0, i + '</intent-filter>'.length) + filters + m.slice(i + '</intent-filter>'.length);
 }
+// lock-screen and notification music controls (TuneMediaPlugin) — this service keeps music going with the screen off
+if (!m.includes('TuneMediaService')) m = m.replace('</application>', `    <service android:name=".TuneMediaService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    </application>`);
 // home-screen widget
 if (!m.includes('TuneWidget')) m = m.replace('</application>', `    <receiver android:name=".TuneWidget" android:exported="false" android:label="Tune Tune">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
@@ -67,17 +70,20 @@ copyDir('build/android-extra/res', RES);
 const JAVA = 'android/app/src/main/java/com/h24creationz/tunetune';
 fs.mkdirSync(JAVA, { recursive: true });
 fs.copyFileSync('build/android-extra/java/TuneWidget.java', path.join(JAVA, 'TuneWidget.java'));
-// calls & notification sounds (audio focus): the plugin, registered in MainActivity
-fs.copyFileSync('build/android-extra/java/AudioFocusPlugin.java', path.join(JAVA, 'AudioFocusPlugin.java'));
+// calls & notification sounds (audio focus) and the lock-screen / notification controls: plugins registered in MainActivity
+const OWN = ['AudioFocusPlugin', 'TuneMediaPlugin', 'TuneMediaService'];
+for (const f of OWN) fs.copyFileSync(`build/android-extra/java/${f}.java`, path.join(JAVA, `${f}.java`));
 const MAIN = path.join(JAVA, 'MainActivity.java');
 if (fs.existsSync(MAIN)) {
   let ma = fs.readFileSync(MAIN, 'utf8');
-  if (!ma.includes('AudioFocusPlugin')) {
+  const want = ['AudioFocusPlugin', 'TuneMediaPlugin'].filter(n => !ma.includes(`registerPlugin(${n}.class)`));
+  if (want.length) {
+    const lines = want.map(n => `registerPlugin(${n}.class);`).join('\n        ');
     if (/extends BridgeActivity\s*\{\s*\}/.test(ma)) {
-      ma = ma.replace(/extends BridgeActivity\s*\{\s*\}/, 'extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(AudioFocusPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}');
+      ma = ma.replace(/extends BridgeActivity\s*\{\s*\}/, `extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        ${lines}\n        super.onCreate(savedInstanceState);\n    }\n}`);
     } else if (/super\.onCreate\(/.test(ma)) {
-      ma = ma.replace(/super\.onCreate\(/, 'registerPlugin(AudioFocusPlugin.class);\n        super.onCreate(');
-    }
+      ma = ma.replace(/super\.onCreate\(/, `${lines}\n        super.onCreate(`);
+    } else console.warn('MainActivity: could not register ' + want.join(', '));
     fs.writeFileSync(MAIN, ma);
   }
 }
