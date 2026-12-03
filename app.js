@@ -2149,7 +2149,7 @@ const NativeMedia = {
     // while a new song is loading, the audio element still holds the old one's time and length
     if (!P.loading) this.newId = ''; else if (this.last && this.lastId !== t.id) this.newId = t.id;
     const fresh = P.loading && this.newId === t.id;
-    const dur = !fresh && !t.live && isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+    const dur = P.durNow(fresh);
     const pod = t.source === 'podcast';
     const s = {
       title: t.title || '', artist: t.artist || '', album: t.live ? 'Live Radio' : (t.album || TITLE), art: this.art(t),
@@ -2931,11 +2931,18 @@ const Player = {
     const artwork = art.startsWith('data:image/svg') ? [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] : [{ src: art, sizes: '512x512' }, { src: artOf(t), sizes: '256x256' }];
     try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.live ? 'Live Radio' : (t.album || TITLE), artwork }); } catch (e) { }
   },
+  // Song length for the lock screen and notification — the same one the in-app progress bar shows. Many streams
+  // don't report a length (relays, some servers), so it falls back to the length from the search results.
+  durNow(fresh) {
+    const a = this.el, t = this.cur; if (!t || t.live) return 0;
+    const real = !fresh && this.loaded && isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+    return real || (+t.duration > 0 ? +t.duration : 0);
+  },
   posState() {
     NativeMedia.sync();
-    const a = this.el; if (!isFinite(a.duration) || !a.duration || (this.cur && this.cur.live)) return;
+    const d = this.durNow(); if (!d) return;
     if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
-    try { navigator.mediaSession.setPositionState({ duration: a.duration, playbackRate: a.playbackRate || 1, position: Math.min(a.currentTime, a.duration) }); } catch (e) { }
+    try { navigator.mediaSession.setPositionState({ duration: d, playbackRate: this.el.playbackRate || 1, position: clamp(+this.pos() || 0, 0, d) }); } catch (e) { }
   },
   // Saves where you are in the queue — only when something changed, and in its own small slot (not your whole library)
   persist() {
