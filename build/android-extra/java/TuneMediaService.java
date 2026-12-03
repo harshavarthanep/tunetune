@@ -41,6 +41,7 @@ public class TuneMediaService extends Service {
     }
 
     private Notification placeholder() {
+        TuneMediaPlugin.ensureChannel(this);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, TuneMediaPlugin.CHANNEL)
                 : new Notification.Builder(this);

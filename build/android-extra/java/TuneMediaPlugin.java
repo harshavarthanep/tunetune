@@ -242,9 +242,10 @@ public class TuneMediaPlugin extends Plugin {
 
     // ---------- the notification (also what Android 12 and older show on the lock screen) ----------
 
-    private void ensureChannel(Context c) {
-        if (Build.VERSION.SDK_INT < 26 || nm == null) return;
-        if (nm.getNotificationChannel(CHANNEL) != null) return;
+    static void ensureChannel(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Now playing", NotificationManager.IMPORTANCE_LOW);
         ch.setDescription("Music controls on the lock screen and in notifications");
         ch.setShowBadge(false);

@@ -2096,8 +2096,10 @@ const NativeMedia = {
   init() {
     if (this.ready || !IS_CAP) return; this.ready = true;
     const C = window.Capacitor;
-    try { if (C.isPluginAvailable && !C.isPluginAvailable('TuneMedia')) return; this.p = C.registerPlugin('TuneMedia'); } catch (e) { this.p = null; return; }
-    try { const r = this.p.addListener('action', e => this.act(e || {})); if (r && r.catch) r.catch(() => { }); } catch (e) { }
+    // the Android app has no @capacitor/core bundle: native plugins sit on Capacitor.Plugins (registerPlugin may not exist)
+    try { this.p = (C && C.Plugins && C.Plugins.TuneMedia) || (C && typeof C.registerPlugin === 'function' && C.isPluginAvailable && C.isPluginAvailable('TuneMedia') ? C.registerPlugin('TuneMedia') : null); } catch (e) { this.p = null; }
+    if (!this.p || typeof this.p.update !== 'function') { this.p = null; warn('media controls: TuneMedia plugin missing'); return; }
+    try { const r = this.p.addListener('action', e => this.act(e || {})); if (r && r.catch) r.catch(() => { }); } catch (e) { warn('media controls listener', e); }
   },
   act(e) {
     const P = Player, a = e.action;
