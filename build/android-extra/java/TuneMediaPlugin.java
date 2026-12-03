@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.util.Base64;
 
 import com.getcapacitor.JSObject;
@@ -165,6 +166,17 @@ public class TuneMediaPlugin extends Plugin {
                     posMs = Math.max(0, pos); pushState();
                     emit("seekto", pos / 1000.0);
                 }
+                @Override public boolean onMediaButtonEvent(Intent mediaButton) {
+                    if (podcast && mediaButton != null) {
+                        @SuppressWarnings("deprecation") KeyEvent k = mediaButton.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                        if (k != null && k.getAction() == KeyEvent.ACTION_DOWN) {
+                            int code = k.getKeyCode();
+                            if (code == KeyEvent.KEYCODE_MEDIA_NEXT) { emit("next", -1); return true; }
+                            if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS) { emit("prev", -1); return true; }
+                        }
+                    }
+                    return super.onMediaButtonEvent(mediaButton);
+                }
                 @Override public void onCustomAction(String action, Bundle extras) {
                     if ("like".equals(action)) { liked = !liked; metaKey = ""; apply(); }
                     emit(action, -1);
@@ -209,7 +221,7 @@ public class TuneMediaPlugin extends Plugin {
         pushState();
         try { if (!session.isActive()) session.setActive(true); } catch (Exception e) { }
 
-        String nk = metaKey + "\n" + isPlaying() + "\n" + podcast + "\n" + live + "\n" + liked + "\n" + likeable;
+        String nk = metaKey + "\n" + isPlaying() + "\n" + podcast + "\n" + live + "\n" + liked + "\n" + likeable + "\n" + backSec + "\n" + fwdSec;
         if (!nk.equals(noteKey) || !foreground) {
             noteKey = nk;
             showNotification();
@@ -231,8 +243,10 @@ public class TuneMediaPlugin extends Plugin {
         Context c = getContext();
         // Android 13 and newer draw these next to play-pause on the lock screen and in quick settings
         if (podcast) {
-            b.addCustomAction(new PlaybackState.CustomAction.Builder("rewind", "Back " + backSec + " seconds", icon(c, "ic_tt_rew", android.R.drawable.ic_media_rew)).build());
-            b.addCustomAction(new PlaybackState.CustomAction.Builder("forward", "Forward " + fwdSec + " seconds", icon(c, "ic_tt_fwd", android.R.drawable.ic_media_ff)).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder("rewind", "Back " + backSec + " seconds", rewIcon(c)).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder("forward", "Forward " + fwdSec + " seconds", fwdIcon(c)).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder("prev", "Previous episode", icon(c, "ic_tt_prev", android.R.drawable.ic_media_previous)).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder("next", "Next episode", icon(c, "ic_tt_next", android.R.drawable.ic_media_next)).build());
         } else if (likeable) {
             b.addCustomAction(new PlaybackState.CustomAction.Builder("like", liked ? "Remove from favorites" : "Add to favorites",
                     icon(c, liked ? "ic_tt_heart_fill" : "ic_tt_heart", android.R.drawable.btn_star)).build());
@@ -261,26 +275,29 @@ public class TuneMediaPlugin extends Plugin {
         ensureChannel(c);
         boolean playing = isPlaying();
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
-        int n = 0;
+        int[] compact = { 0, 1, 2 };
         if (podcast) {
-            b.addAction(action(c, "ic_tt_rew", android.R.drawable.ic_media_rew, "Back " + backSec + " seconds", "rewind", 1)); n++;
+            b.addAction(action(c, "ic_tt_prev", android.R.drawable.ic_media_previous, "Previous episode", "prev", 5));
+            b.addAction(new Notification.Action.Builder(rewIcon(c), "Back " + backSec + " seconds", button(c, "rewind", 1)).build());
         } else {
-            b.addAction(action(c, "ic_tt_prev", android.R.drawable.ic_media_previous, "Previous", "prev", 1)); n++;
+            b.addAction(action(c, "ic_tt_prev", android.R.drawable.ic_media_previous, "Previous", "prev", 1));
         }
         b.addAction(action(c, playing ? "ic_tt_pause" : "ic_tt_play", playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
-                playing ? "Pause" : "Play", "toggle", 2)); n++;
+                playing ? "Pause" : "Play", "toggle", 2));
         if (podcast) {
-            b.addAction(action(c, "ic_tt_fwd", android.R.drawable.ic_media_ff, "Forward " + fwdSec + " seconds", "forward", 3)); n++;
+            b.addAction(new Notification.Action.Builder(fwdIcon(c), "Forward " + fwdSec + " seconds", button(c, "forward", 3)).build());
+            b.addAction(action(c, "ic_tt_next", android.R.drawable.ic_media_next, "Next episode", "next", 6));
+            compact = new int[] { 1, 2, 3 };
         } else {
-            b.addAction(action(c, "ic_tt_next", android.R.drawable.ic_media_next, "Next", "next", 3)); n++;
+            b.addAction(action(c, "ic_tt_next", android.R.drawable.ic_media_next, "Next", "next", 3));
             if (likeable) {
                 b.addAction(action(c, liked ? "ic_tt_heart_fill" : "ic_tt_heart", android.R.drawable.btn_star,
-                        liked ? "Remove from favorites" : "Add to favorites", "like", 4)); n++;
+                        liked ? "Remove from favorites" : "Add to favorites", "like", 4));
             }
         }
         Notification.MediaStyle style = new Notification.MediaStyle()
                 .setMediaSession(session.getSessionToken())
-                .setShowActionsInCompactView(0, 1, 2);
+                .setShowActionsInCompactView(compact);
         b.setStyle(style)
                 .setSmallIcon(drawable(c, "ic_stat_tunetune", android.R.drawable.ic_media_play))
                 .setContentTitle(title)
@@ -472,6 +489,13 @@ public class TuneMediaPlugin extends Plugin {
     }
 
     private static int icon(Context c, String name, int fallback) { return drawable(c, name, fallback); }
+
+    private static final int[] SKIP_ICONS = { 5, 10, 15, 30, 45, 60 };
+    private static int nearest(int s) { int best = 15; for (int v : SKIP_ICONS) if (Math.abs(v - s) < Math.abs(best - s)) best = v; return best; }
+    @SuppressWarnings("deprecation")
+    private int rewIcon(Context c) { return drawable(c, "ic_tt_rew_" + nearest(backSec), drawable(c, "ic_tt_rew", android.R.drawable.ic_media_rew)); }
+    @SuppressWarnings("deprecation")
+    private int fwdIcon(Context c) { return drawable(c, "ic_tt_fwd_" + nearest(fwdSec), drawable(c, "ic_tt_fwd", android.R.drawable.ic_media_ff)); }
 
     @SuppressWarnings("deprecation")
     private static Notification.Action action(Context c, String iconName, int fallback, String label, String what, int code) {

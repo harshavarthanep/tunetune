@@ -2100,3 +2100,78 @@ html.ios .np-bg{animation:breathe 30s ease-in-out infinite alternate;filter:blur
   background-size:300% 100%,100% 100%;background-repeat:no-repeat;background-position:130% 0,0 0}
 .streak.lit,.streak.shine{animation:stkPop .7s cubic-bezier(.2,1.4,.4,1),stkSweep 1.05s cubic-bezier(.3,.7,.2,1) .08s}
 @keyframes stkSweep{from{background-position:130% 0,0 0}to{background-position:-30% 0,0 0}}
+
+/* Sleep timer — Timer / Songs / Clock */
+.slp .seg{margin:2px 14px 12px}
+.slp-p{padding:0 14px 14px}
+.slp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.slp-ends{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.slp-c{height:42px;padding:0 6px;justify-content:center;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.slp-wheel-wrap{display:flex;align-items:center;justify-content:center;gap:22px;padding:4px 0}
+.slp-box{position:relative;width:110px;height:150px}
+.slp-box::before{content:"";position:absolute;left:0;right:0;top:50%;height:50px;margin-top:-25px;border-radius:12px;background:var(--fill);pointer-events:none}
+.slp-wheel{position:relative;height:150px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding:50px 0;box-sizing:border-box;scrollbar-width:none;outline:none;border-radius:12px;
+  -webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);touch-action:pan-y}
+.slp-wheel::-webkit-scrollbar{display:none}
+.slp-wheel:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.slp-n{height:50px;display:grid;place-items:center;scroll-snap-align:center;font-size:22px;font-weight:600;color:var(--text2);font-variant-numeric:tabular-nums;transition:transform .15s,color .15s;cursor:pointer;user-select:none;-webkit-user-select:none}
+.slp-n.on{color:var(--text);transform:scale(1.3)}
+.slp-step{width:46px;height:46px;flex:none;border-radius:50%;background:var(--fill);font-size:26px;line-height:1;font-weight:500;color:var(--accent)}
+.slp-step:active{transform:scale(.92)}
+.slp-cap{text-align:center;color:var(--text2);font-size:14px;margin:12px 0;min-height:20px}
+.slp-cap.err{color:#ff453a}
+.slp-go{width:100%}
+.slp-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:16px}
+.slp-row span{flex:none}
+.slp-row em{font-style:normal;color:var(--text2);font-size:14px}
+.slp-in{flex:1;min-width:0;max-width:210px;width:auto;font-size:17px;color-scheme:light dark}
+@media (max-width:330px){.slp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.slp-row{flex-direction:column;align-items:stretch;gap:6px}.slp-in{max-width:none}}
+
+/* A song's artists (Spotify-style) */
+.ars .ar-row{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 6px;border-top:.5px solid var(--sep)}
+.ar-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;padding:6px;border-radius:12px;color:var(--text)}
+.ar-open:active{background:var(--fill)}
+.ar-av{position:relative;width:48px;height:48px;border-radius:50%;overflow:hidden;flex:none;background:var(--fill);display:grid;place-items:center;color:var(--text2)}
+.ar-av svg{width:24px;height:24px}
+.ar-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.ar-n{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ar-f{flex:none;min-height:34px;padding:0 16px;border-radius:17px;box-shadow:inset 0 0 0 1px var(--text2);font-size:13px;font-weight:600;color:var(--text);transition:color .2s,box-shadow .2s}
+.ar-f.on{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
+.ar-f:active{transform:scale(.95)}
+#np-a[data-a="npartist"]{cursor:pointer}
+
+/* Chart tiles: the current top covers, fanned in the corner */
+.tile .tcov{position:absolute;right:-4%;bottom:-10%;width:52%;aspect-ratio:1;pointer-events:none;z-index:0;opacity:0;transition:opacity .4s}
+.tile .tcov.on{opacity:1}
+.tile .tcov img{position:absolute;width:62%;aspect-ratio:1;object-fit:cover;border-radius:6px;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.tile .tcov .tc0{right:6%;bottom:22%;transform:rotate(22deg);z-index:3}
+.tile .tcov .tc1{right:30%;bottom:12%;transform:rotate(6deg);z-index:2;filter:brightness(.85)}
+.tile .tcov .tc2{right:50%;bottom:2%;transform:rotate(-10deg);z-index:1;filter:brightness(.7)}
+.tile.has-art .tdeco{opacity:0;transition:opacity .3s}
+.tile.has-art span{max-width:58%}
+@media (prefers-reduced-motion:reduce){.tile .tcov{transition:none}}
+
+/* Search mix card: a playlist made from the search */
+.smix-art{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;padding:10px;box-sizing:border-box;color:#fff;overflow:hidden;
+  background:linear-gradient(150deg,hsl(var(--h) 75% 58%),hsl(calc(var(--h) + 50) 70% 36%))}
+.smix-art svg{position:absolute;top:10px;right:10px;width:22px;height:22px;opacity:.9}
+.smix-art b{font-size:15px;font-weight:800;line-height:1.15;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 6px rgba(0,0,0,.2)}
+.smix-art i{font-style:normal;font-size:11px;font-weight:600;opacity:.85}
+.smix-save{margin:0 var(--pad) 8px}
+
+/* Page tips on short screens (phones on their side): a more compact tip so it fits beside what it points at */
+@media (max-height:520px){
+  #tour .tour-tip{padding:10px 12px 8px;border-radius:16px}
+  #tour .tt-top{margin-bottom:4px}
+  #tour .tt-t{font-size:15px;margin-bottom:2px}
+  #tour .tt-d{font-size:13px;line-height:1.35}
+  #tour .tt-b{margin-top:8px}
+  #tour .tt-b .fb{height:34px}
+}
+
+/* Readability and tap targets on small screens */
+@media (max-width:380px){.tab{font-size:10.5px}}
+@media (orientation:landscape) and (max-height:560px){.tab{font-size:10.5px}}
+.smic{position:relative}
+.smic::after,.art-info::after{content:"";position:absolute;inset:-8px;border-radius:50%}   /* a 44 px finger target around the small icons */
+@media (max-width:330px){.seg button{min-width:36px}}
