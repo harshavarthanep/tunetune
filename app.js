@@ -1928,12 +1928,27 @@ const Pod = {
     return cached('pqe:' + q, 6e5, async () => ((await this.jp(`https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=30&country=${detectCC()}&term=${enc(q)}`)).results || [])
       .map(r => this.ep(r, { id: String(r.collectionId), title: r.collectionName, art: this.big(r.artworkUrl600 || r.artworkUrl160 || '') })).filter(x => x.url));
   },
+  // Top shows: Apple's chart (it moved to rss.marketingtools.apple.com in 2026 and the old address now redirects),
+  // tried directly, then through the free relays, then — for India — a built-in list of the usual top shows looked up
+  // live through iTunes, and only then a plain search.
+  TOP_IN: ['1501941375', '888135469', '1532901566', '1754694834', '1518305061', '1406730235', '1568661777', '1539921547', '1692160971', '135067274'],
   top() {
-    return cached('ptop:' + detectCC(), 36e5, async () => {
+    return cached('ptop2:' + detectCC(), 36e5, async () => {
+      const cc = detectCC().toLowerCase(), path = `/api/v2/${cc}/podcasts/top/50/podcasts.json`;
+      const urls = ['https://rss.marketingtools.apple.com' + path, 'https://rss.applemarketingtools.com' + path];
+      const parse = j => ((j && j.feed && j.feed.results) || []).filter(x => x && x.id).map(x => this.show(x));
+      for (const u of urls) { try { const r = parse(await getJSON(u, 8000)); if (r.length >= 5) return r; } catch (e) { } }
       try {
-        const j = await getJSON(`https://rss.applemarketingtools.com/api/v2/${detectCC().toLowerCase()}/podcasts/top/50/podcasts.json`, 8000);
-        const r = (j.feed && j.feed.results) || []; if (r.length) return r.map(x => this.show(x));
+        const txt = await JSA.text(urls[0], t => /"results"\s*:\s*\[/.test(t));
+        const r = parse(JSON.parse(txt)); if (r.length >= 5) return r;
       } catch (e) { }
+      if (cc === 'in') {
+        try {
+          const j = await this.jp(`https://itunes.apple.com/lookup?id=${this.TOP_IN.join(',')}&entity=podcast&country=in`);
+          const byId = new Map((j.results || []).filter(r => r.collectionId).map(r => [String(r.collectionId), this.show(r)]));
+          const r = this.TOP_IN.map(id => byId.get(id)).filter(Boolean); if (r.length >= 5) return r;
+        } catch (e) { }
+      }
       return this.search('top podcasts');
     });
   },
@@ -2926,8 +2941,11 @@ const Player = {
   seekBtns(on) {
     if (!('mediaSession' in navigator) || this._seekOn === on) return; this._seekOn = on;
     const ms = navigator.mediaSession; const h = (n, f) => { try { ms.setActionHandler(n, f); } catch (e) { } };
-    h('seekbackward', on ? () => this.seek(this.pos() - (+S.settings.podBack || 15)) : null);
-    h('seekforward', on ? () => this.seek(this.pos() + (+S.settings.podFwd || 30)) : null);
+    // iPhone always draws “10” on its lock-screen skip buttons (web apps can't change that), so there they jump 10 s
+    // to do what they show; everywhere else they follow Settings → Podcasts
+    const back = () => IS_IOS ? 10 : (+S.settings.podBack || 15), fwd = () => IS_IOS ? 10 : (+S.settings.podFwd || 30);
+    h('seekbackward', on ? () => this.seek(this.pos() - back()) : null);
+    h('seekforward', on ? () => this.seek(this.pos() + fwd()) : null);
     // iPhone shows one pair of side buttons: for podcasts that pair is back / forward; elsewhere episodes can skip too
     h('previoustrack', on && IS_IOS ? null : () => this.prev());
     h('nexttrack', on && IS_IOS ? null : () => this.next());
@@ -4098,7 +4116,9 @@ function pickPlaylist(t) {
 // Sleep timer: three kinds — a timer (minutes, or the end of the song / playlist), a number of songs picked on a
 // scroll wheel, or a clock time with an optional date.
 const SLEEP_MINS = [5, 10, 15, 30, 45, 60, 90, 120];
-const sleepSongsLabel = n => n <= 1 ? 'when this song ends' : `after this song and ${n - 1} more`;
+// songs or episodes — whatever is playing
+const sleepUnit = () => Player.cur && Player.cur.source === 'podcast' ? 'episode' : 'song';
+const sleepSongsLabel = n => n <= 1 ? `when this ${sleepUnit()} ends` : `after this ${sleepUnit()} and ${n - 1} more`;
 const sleepMinLabel = m => m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : plural(m / 60, 'hour');
 const clockTime = ts => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function clockWhen(ts) {
@@ -4120,7 +4140,8 @@ let sleepTab = 'time';
 function sleepMenu(tab) {
   const P = Player, live = !!(P.cur && P.cur.live), on = !!(P.sleepAt || P.sleepEnd || P.sleepSongs);
   tab = tab || sleepTab; if (live && tab === 'songs') tab = 'time'; sleepTab = tab;
-  const tabs = [['time', 'Timer'], !live && ['songs', 'Songs'], ['clock', 'Clock']].filter(Boolean);
+  const unit = sleepUnit(), Units = unit === 'episode' ? 'Episodes' : 'Songs';
+  const tabs = [['time', 'Timer'], !live && ['songs', Units], ['clock', 'Clock']].filter(Boolean);
   let panel = '';
   if (tab === 'time') {
     panel = `<div class="slp-grid">${SLEEP_MINS.map(m => `<button class="chip slp-c" data-a="slpset" data-v="${m}">${sleepMinLabel(m)}</button>`).join('')}</div>
@@ -4128,9 +4149,9 @@ function sleepMenu(tab) {
   } else if (tab === 'songs') {
     const n = clamp(+S.settings.slpSongs || 3, 1, 50);
     panel = `<div class="slp-wheel-wrap">
-        <button class="slp-step" data-a="slpstep" data-d="-1" aria-label="One song fewer">−</button>
-        <div class="slp-box"><div class="slp-wheel" id="slp-wheel" tabindex="0" role="spinbutton" aria-label="Number of songs" aria-valuemin="1" aria-valuemax="50" aria-valuenow="${n}">${Array.from({ length: 50 }, (_, i) => `<div class="slp-n" data-n="${i + 1}">${i + 1}</div>`).join('')}</div></div>
-        <button class="slp-step" data-a="slpstep" data-d="1" aria-label="One song more">+</button>
+        <button class="slp-step" data-a="slpstep" data-d="-1" aria-label="One ${unit} fewer">−</button>
+        <div class="slp-box"><div class="slp-wheel" id="slp-wheel" tabindex="0" role="spinbutton" aria-label="Number of ${unit}s" aria-valuemin="1" aria-valuemax="50" aria-valuenow="${n}">${Array.from({ length: 50 }, (_, i) => `<div class="slp-n" data-n="${i + 1}">${i + 1}</div>`).join('')}</div></div>
+        <button class="slp-step" data-a="slpstep" data-d="1" aria-label="One ${unit} more">+</button>
       </div>
       <div class="slp-cap" id="slp-cap" aria-live="polite"></div>
       <button class="fb pri slp-go" data-a="slpsongs">Start</button>`;
@@ -4206,6 +4227,7 @@ function playlistMenu(id) {
       p.tracks.length && { label: 'Play', icon: 'play', fn: () => Player.playList(p.tracks, 0, p.name, false) },
       p.tracks.length && { label: 'Shuffle', icon: 'shuffle', fn: () => Player.playList(p.tracks, Math.floor(Math.random() * p.tracks.length), p.name, true) },
       p.tracks.length && { label: 'Share Playlist', icon: 'share', fn: () => sharePlaylist(p.name, p.tracks) },
+      { label: isPinned({ type: 'mypl', id: p.id }) ? 'Unpin from Home' : 'Pin to Home', icon: 'pin', fn: () => pinToggle({ type: 'mypl', id: p.id }) },
       { label: 'Rename', icon: 'lyrics', fn: async () => { const n = await ask('Rename Playlist', 'Playlist name', p.name); if (n) { p.name = n; save(); softRender(); } } },
       { label: 'Delete Playlist', icon: 'trash', danger: true, fn: () => confirmSheet(`Delete “${p.name}”?`, 'The songs stay in your library.', 'Delete Playlist', () => { S.playlists = S.playlists.filter(x => x.id !== id); save(); toast('Playlist deleted'); history.back(); }) },
     ],
@@ -4597,7 +4619,7 @@ async function importFiles(files) {
 function exportData() {
   const st = { ...S.settings }; delete st.name;
   const data = { app: TITLE, version: VER, exported: new Date().toISOString(), liked: S.liked, playlists: S.playlists, history: S.history, searches: S.searches,
-    artists: S.artists, blocked: S.blocked, colls: S.colls || [], pod: S.pod, stats: S.stats, downloads: S.downloads.map(clean), settings: st };
+    artists: S.artists, blocked: S.blocked, colls: S.colls || [], pins: S.pins || [], pod: S.pod, stats: S.stats, downloads: S.downloads.map(clean), settings: st };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = `tunetune-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -4614,6 +4636,7 @@ async function importBackup(file) {
     S.playlists = merge(d.playlists, S.playlists); S.artists = merge(d.artists, S.artists); S.blocked = merge(d.blocked, S.blocked);
     S.colls = merge((d.colls || []).filter(m => m && Array.isArray(m.items) && (m.kind === 'artists' || m.kind === 'shows')), S.colls);
     S.searches = [...new Set([...(d.searches || []), ...S.searches])].slice(0, 12);
+    if (Array.isArray(d.pins)) { const have = new Set((S.pins || []).map(pinKey)); S.pins = [...(S.pins || []), ...d.pins.filter(x => x && x.type && !have.has(pinKey(x)))].slice(0, 30); }
     if (d.pod && typeof d.pod === 'object') {
       S.pod.follows = merge(d.pod.follows, S.pod.follows);
       for (const [k, v] of Object.entries(d.pod.prog || {})) { const mine = S.pod.prog[k]; if (v && (!mine || (v.at || 0) > (mine.at || 0))) S.pod.prog[k] = v; }
@@ -5145,6 +5168,32 @@ function cardHTML(t, k, i) {
     <div class="ct ${live ? 'c' : ''}">${esc(t.title)}</div><div class="cs ${live ? 'c' : ''}">${esc(t.artist)}</div></div>`;
 }
 const cardsHTML = (list, k) => `<div class="hs">${list.map((t, i) => cardHTML(t, k, i)).join('')}</div>`;
+/* ================= Pin to Home: any podcast, playlist, album or search mix shows in Home's Pinned row ================= */
+const lite = o => { const r = {}; for (const [k, v] of Object.entries(o || {})) if (v == null || typeof v !== 'object') r[k] = v; return r; };
+const pinKey = it => it.type + ':' + (it.type === 'smix' ? normQ(it.q) : String(it.id));
+const isPinned = it => !!it && (S.pins || []).some(x => pinKey(x) === pinKey(it));
+// what the open page would pin
+function curPin() {
+  const e = cv(); if (!e) return null;
+  if (e.k === 'pod' && e.c && e.c.id) return { type: 'pod', id: e.c.id, c: lite({ ...e.c, kind: 'podcast' }) };
+  if (e.k === 'yt' && e.c && e.c.id && e.c.kind !== 'artist') return { type: 'coll', id: e.c.id, c: lite({ ...e.c, title: e.title || e.c.title }) };
+  if (e.k === 'smix' && e.q) return { type: 'smix', q: e.q };
+  if (e.k === 'playlist' && e.id) return { type: 'mypl', id: e.id };
+  return null;
+}
+function pinToggle(it) {
+  if (!it) return; S.pins = Array.isArray(S.pins) ? S.pins : [];
+  const k = pinKey(it), i = S.pins.findIndex(x => pinKey(x) === k);
+  if (i >= 0) { S.pins.splice(i, 1); toast('Removed from Home'); } else { S.pins.unshift(it); S.pins.length = Math.min(S.pins.length, 30); toast('Pinned to Home'); }
+  save(); buzz(); pinBtnSync();
+}
+const pinBtn = it => { const on = isPinned(it); return `<button class="nb-btn pin-btn ${on ? 'on' : ''}" id="pinbtn" data-a="pinhome" aria-pressed="${on}" aria-label="${on ? 'Unpin from Home' : 'Pin to Home'}">${I.pin}</button>`; };
+function pinBtnSync() { const b = $('#pinbtn'), it = curPin(); if (!b || !it) return; const on = isPinned(it); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Unpin from Home' : 'Pin to Home'); }
+function pinCard(it) {
+  if (it.type === 'mypl') { const p = S.playlists.find(x => x.id === it.id); return p ? myPlCard(p) : ''; }
+  if (it.type === 'smix') return smixCard(it.q);
+  return it.c && it.c.id ? collCard(it.c) : '';
+}
 function collCard(c) {
   const ar = c.kind === 'artist';
   const sub = c.sub || (c.kind === 'album' ? 'Album' : ar ? 'Artist' : c.kind === 'podcast' ? 'Podcast' : 'Playlist');
@@ -5386,10 +5435,28 @@ function playlistIntent(q) {
   return LANGS.some(([l]) => q.split(/\s+/).includes(l.toLowerCase())) && q.split(/\s+/).length >= 2;
 }
 const titleCase = x => String(x).replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1));
+// covers of a mix's first four songs (a standard 2×2 playlist cover), known once its songs have loaded
+const SMIX_ART = new Map();
+const smixGrid = arts => arts.length >= 4 ? `<span class="smx-g">${arts.slice(0, 4).map(u => `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`).join('')}</span>`
+  : arts.length ? `<span class="smx-g one"><img src="${esc(arts[0])}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></span>` : '';
 function smixCard(q) {
-  const h = hue(q);
-  return `<div class="card smix" data-a="smix" data-q="${esc(q)}" role="button" tabindex="0"><div class="cw"><div class="art smix-art" style="--h:${h}" aria-hidden="true">${I.shuffle}<b>${esc(titleCase(q))}</b><i>Tune Tune Mix</i></div></div>
+  const h = hue(q), arts = SMIX_ART.get(normQ(q)) || [];
+  if (!arts.length) setTimeout(() => smixCover(q), 1500);
+  return `<div class="card smix" data-a="smix" data-q="${esc(q)}" role="button" tabindex="0"><div class="cw"><div class="art smix-art ${arts.length ? 'has-cov' : ''}" style="--h:${h}" aria-hidden="true">${smixGrid(arts)}${I.shuffle}<b>${esc(titleCase(q))}</b><i>Tune Tune Mix</i></div></div>
     <div class="ct">${esc(titleCase(q))} Mix</div><div class="cs">Made from your search</div></div>`;
+}
+// fills in the cover once the mix's songs are known (they're cached, so opening the mix afterwards is instant)
+function smixCover(q) {
+  const key = normQ(q); if (SMIX_ART.has(key) || !navigator.onLine) return;
+  SMIX_ART.set(key, []);
+  smixSongs(q).then(L => {
+    const arts = [...new Set(L.map(t => t.artLarge || t.art).filter(u => /^https?:/.test(u || '')))].slice(0, 4);
+    SMIX_ART.set(key, arts); if (!arts.length) return;
+    document.querySelectorAll('.card.smix').forEach(c => {
+      if (normQ(c.dataset.q) !== key) return; const a = c.querySelector('.smix-art'); if (!a || a.classList.contains('has-cov')) return;
+      a.insertAdjacentHTML('afterbegin', smixGrid(arts)); a.classList.add('has-cov');
+    });
+  }).catch(() => SMIX_ART.delete(key));
 }
 const smixSongs = q => cached('smix:' + q.toLowerCase(), 18e5, async () => {
   const lists = await Promise.allSettled([YT.songs(q), YT.songs(/\bsongs?\b/i.test(q) ? `${q} hits` : `${q} songs`)]);
@@ -5410,10 +5477,11 @@ function renderSearchMix(e, tok) {
   setTimeout(() => fill('#pg', tok, smixSongs(e.q), L => {
     if (!L.length) return emptyState({ icon: 'music', t: 'No songs found', d: 'Try a different search.' });
     e.tracks = L; const k = reg(L, { from: title });
+    if (!SMIX_ART.get(normQ(e.q))?.length) SMIX_ART.set(normQ(e.q), [...new Set(L.map(t => t.artLarge || t.art).filter(u => /^https?:/.test(u || '')))].slice(0, 4));
     return collHead(title, L, k, { sub: `${plural(L.length, 'song')} · made from your search` }) +
       `<div class="ch-btns smix-save"><button class="pill" data-a="smixsave">${I.plus}Save as playlist</button></div>` + rowsHTML(L, k, { dur: true });
   }));
-  return header(title, { noLarge: true }) + '<div id="pg"><div class="spin"></div></div>';
+  return header(title, { noLarge: true, right: pinBtn({ type: 'smix', q: e.q }) }) + '<div id="pg"><div class="spin"></div></div>';
 }
 function renderMixPage(e, tok) {
   const m = Mixes.get(e.id);
@@ -5532,10 +5600,14 @@ function songSearchWire(tok) {
     const [songs, arts, pls] = await Promise.all([YT.songs(q).catch(() => []), YT.artists(q).catch(() => []), YT.playlists(q).catch(() => [])]);
     if (my !== seq || tok !== renderTok || !$('#sgres')) return;
     const S1 = notBlocked(songs.filter(t => t.source !== 'podcast')).slice(0, 20);
-    let h = '';
+    // like the Search tab: your own matches first, a mix made from the search, and playlists up top for playlist-style searches
+    let h = libSearchHTML(q, { pods: false, wrap: true });
+    const P = pls.filter(x => !isTrack(x)).slice(0, 12), plSec = sec('Playlists & albums', `<div class="hs">${smixCard(q)}${P.map(collCard).join('')}</div>`);
+    const plFirst = playlistIntent(q);
+    if (plFirst) h += plSec;
     if (S1.length) h += sec('Songs', rowsHTML(S1, reg(S1, { from: `“${q}”` }), { dur: true }));
     const A = arts.filter(x => x.kind === 'artist').slice(0, 12); if (A.length) h += sec('Artists', `<div class="hs">${A.map(collCard).join('')}</div>`);
-    const P = pls.filter(x => !isTrack(x)).slice(0, 12); if (P.length) h += sec('Playlists & albums', `<div class="hs">${P.map(collCard).join('')}</div>`);
+    if (!plFirst) h += plSec;
     const pred = $('#sgpred') ? $('#sgpred').outerHTML : '<div class="chips pg" id="sgpred"></div>';
     box.innerHTML = pred + (h || emptyState({ icon: 'music', t: 'Nothing found', d: 'Try another song or artist name.' }));
     revealImgs && revealImgs();
@@ -5632,7 +5704,7 @@ function renderPod(e, tok) {
       <div class="ch-btns">${r.eps.length ? `<button class="pill" data-a="playAll" data-l="${k}">${I.play}Latest episode</button>` : ''}<button class="pill" data-a="podfollow" id="podfol">${fol ? I.check + 'Following' : I.plus + 'Follow'}</button></div></div></div>` +
       (r.eps.length ? `<div class="sub-h">${plural(r.eps.length, 'episode')}</div>` + rowsHTML(r.eps, k) : emptyState({ icon: 'mic', t: 'No episodes available', d: 'This show has no playable episodes right now.' }));
   }));
-  return header(c.title || 'Podcast', { noLarge: true, right: nbBtn('addmix', 'playlist', 'Add to a show mix') }) + `<div id="cb">${collHead(c.title || '', [], '', { art: c.art, icon: c.art ? null : 'mic', sub: 'Loading…' })}<div class="spin"></div></div>`;
+  return header(c.title || 'Podcast', { noLarge: true, right: pinBtn({ type: 'pod', id: c.id }) + nbBtn('addmix', 'playlist', 'Add to a show mix') }) + `<div id="cb">${collHead(c.title || '', [], '', { art: c.art, icon: c.art ? null : 'mic', sub: 'Loading…' })}<div class="spin"></div></div>`;
 }
 function renderReplay() {
   const top = Stats.top(30), arts = Stats.artists(10);
@@ -5705,7 +5777,7 @@ async function quickPicks() {
 function renderHome(e, tok) {
   const stk = streak();
   const nm = (S.settings.name || '').trim();
-  let html = header('Home', { right: nbBtn('go', 'gear', 'Settings', 'data-v="settings"'), left: `<span class="home-logo" data-a="logotap">${logoSvg()}</span>` }) + `<p class="greet">${greeting()}${nm ? ', ' + esc(nm) : ''}${stk >= 2 ? ` <span class="streak" data-a="streaktap" role="button" tabindex="0" title="Double-tap me"><i class="fire" aria-hidden="true">🔥</i>${stk}-day streak</span>` : ''}</p>`;
+  let html = header('Home', { right: nbBtn('go', 'gear', 'Settings', 'data-v="settings"'), left: `<span class="home-logo" data-a="logotap">${logoSvg()}</span>` }) + `<p class="greet">${greeting()}${nm ? ', ' + esc(nm) : ''}${stk >= 2 ? ` <span class="streak" data-a="streaktap" role="button" tabindex="0" aria-label="${stk}-day listening streak — double-tap me" title="${stk}-day listening streak"><i class="fire" aria-hidden="true">🔥</i><b>${stk}</b></span>` : ''}</p>`;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!standalone && !S.noInstall && Object.keys(S.stats.plays || {}).length >= 3 && (deferredInstall || IS_IOS)) html += `<div class="nudge"><div class="nudge-ic">${I.music}</div><div class="nudge-t"><b>Get the Tune Tune app</b><span>${IS_IOS ? 'Tap Share, then “Add to Home Screen”' : 'Opens instantly and plays from your lock screen'}</span></div>${IS_IOS ? '' : '<button class="fb pri" data-a="install">Install</button>'}<button class="nudge-x" data-a="noinstall" aria-label="Dismiss">${I.x}</button></div>`;
   if (!navigator.onLine) {
@@ -5722,7 +5794,8 @@ function renderHome(e, tok) {
   const sv = (S.cached || []).filter(t => S.settings.mixPods || t.source !== 'podcast');
   // pinned artist & show mixes come first
   const pins = S.settings.homePins !== false ? Mixes.all().filter(m => m.pinned && (m.kind === 'shows' ? podsOn : songsOn)) : [];
-  if (pins.length) html += sec('Pinned', `<div class="hs">${pins.map(mixCard).join('')}</div>`, { moreHTML: '<button class="see" data-a="go" data-v="coll" data-k="mixes">See All</button>' });
+  const pinned = S.settings.homePins !== false ? (S.pins || []).filter(it => it.type === 'pod' ? podsOn : songsOn).map(pinCard).filter(Boolean) : [];
+  if (pins.length || pinned.length) html += sec('Pinned', `<div class="hs">${pinned.join('')}${pins.map(mixCard).join('')}</div>`, pins.length ? { moreHTML: '<button class="see" data-a="go" data-v="coll" data-k="mixes">See All</button>' } : {});
   if (songsOn && S.settings.savedCard !== false && sv.length >= 3) html += `<div class="saved-card"><div class="sc-arts">${sv.slice(0, 3).map(t => `<img src="${esc(artOf(t))}" alt="">`).join('')}</div><div class="sc-t" data-a="go" data-v="coll" data-k="saved" role="button" tabindex="0"><b>Ready offline ›</b><span>Your last ${plural(sv.length, 'song')} — plays without internet</span></div><button class="np-ib" data-a="savedplay" aria-label="Play in order">${I.play}</button><button class="np-ib" data-a="savedshuf" aria-label="Shuffle">${I.shuffle}</button></div>`;
   const sug = songsOn && langSuggest(); if (sug) html += `<div class="lang-sug"><span>You’ve been listening to a lot of <b>${esc(sug)}</b> music</span><button class="fb pri" data-a="addlang" data-l="${esc(sug)}">Add ${esc(sug)}</button><button class="nudge-x" data-a="nolang" data-l="${esc(sug)}" aria-label="Dismiss">${I.x}</button></div>`;
   const langs = myLangs();
@@ -5800,7 +5873,7 @@ function exploreBody(tok) {
     if (S.settings.cleanFirst === false) html += '<div id="ex-ytm"></div>';
   }
   if (exP) {
-    html += slot('ex-pd', 'Popular podcasts', 'cards', '', { moreTab: 'podcasts' });
+    html += slot('ex-pd', `Trending podcasts in ${countryName(cc)}`, 'cards', '', { moreTab: 'podcasts' });
     html += sec('Podcast categories', `<div class="tiles">${podCats().slice(0, 8).map(([c, h]) => tile(c, `data-a="podcat" data-q="${esc(c)}"`, h)).join('')}</div>`);
   }
   if (exR) html += sec('Live radio', `<div class="tiles">${rtags().slice(0, 7).map(([g, l], i) => tile(l, `data-a="rtag" data-g="${g}" data-title="${esc(l)}"`, (i * 37 + 200) % 360)).join('')}${tile('All stations', 'data-a="go" data-v="radio"', 0)}</div>`, { sub: 'Thousands of stations, live' });
@@ -5955,6 +6028,22 @@ function topCard(kind, item, k) {
   const c = regc(item); const ar = kind === 'artist';
   return `<div class="topres" data-a="openc" data-c="${c}"><img class="${ar ? 'round' : ''}" src="${esc(item.art || ph({ title: item.title }))}" alt=""><div class="tr-tx"><b>${esc(item.title)}</b><span>${ar ? 'Artist' : 'Podcast · ' + esc(item.sub || '')}</span></div><button class="btn sm ghost" data-a="openc" data-c="${c}">${ar ? 'View' : 'Episodes'}</button></div>`;
 }
+// What you already have that matches: your playlists (saved albums and playlists are kept as playlists too), songs on
+// this device (and downloads) and the podcasts you follow — instant, no network.
+function libSearchHTML(q, o = {}) {
+  if (normQ(q).length < 2) return '';
+  const ok = (...f) => matchScore(q, ...f) >= 75;
+  const pls = S.playlists.filter(p => ok(p.name) || (p.tracks.length && p.tracks.slice(0, 200).some(t => ok(t.title)))).slice(0, 10);
+  const pods = o.pods === false ? [] : (S.pod.follows || []).filter(c => c && ok(c.title, c.sub)).slice(0, 10);
+  const seen = new Set(), dev = [];
+  for (const t of [...S.locals, ...S.downloads]) { if (t && !seen.has(t.id) && ok(t.title, t.artist, t.album)) { seen.add(t.id); dev.push(t); } if (dev.length >= 20) break; }
+  let h = '';
+  const cards = [...pls.map(myPlCard), ...pods.map(collCard)];
+  const head = (t, body) => o.wrap ? sec(t, body) : `<div class="sub-h row-h"><span>${t}</span></div>` + body;   // Songs tab uses full sections
+  if (cards.length) h += head('In your library', `<div class="hs">${cards.join('')}</div>`);
+  if (dev.length) { const k = reg(dev, { from: `On this device: ${q}` }); h += head('On this device', rowsHTML(dev.slice(0, 5), k, { dur: true })); }
+  return h;
+}
 async function runSearch(e) {
   const q = (e.q || '').trim(); const box = $('#sres'); if (!box) return;
   if (!q) return showSearchHome();
@@ -5964,7 +6053,7 @@ async function runSearch(e) {
   const seeAll = s => `<button class="see" data-a="sseg" data-s="${s}">See All</button>`;
   if (e.seg === 'all') {
     const plFirst = playlistIntent(q);
-    box.innerHTML = `<div id="s-top"><div class="spin"></div></div><div id="s-yt"></div><div id="s-songs"></div><div id="s-pods"></div><div id="s-eps"></div><div id="s-arts"></div><div id="s-albs"></div><div id="s-pls"></div><div id="s-none"></div>`;
+    box.innerHTML = `<div id="s-top"><div class="spin"></div></div><div id="s-lib">${libSearchHTML(q)}</div><div id="s-yt"></div><div id="s-songs"></div><div id="s-pods"></div><div id="s-eps"></div><div id="s-arts"></div><div id="s-albs"></div><div id="s-pls"></div><div id="s-none"></div>`;
     const put = (id, html) => { if (!live()) return; const el = document.getElementById(id); if (el) el.innerHTML = html; };
     if (ytOn()) YT.ytAll(q).then(r => put('s-yt', ytBlock(r, q, false))).catch(() => { });
     let srcDown = false;   // true when the songs search failed because no source answered (not “nothing found”)
@@ -5975,7 +6064,7 @@ async function runSearch(e) {
     Pod.searchEpisodes(q).then(eps => { if (eps.length) { const k = reg(eps, { from: `Episodes: ${q}` }); put('s-eps', `<div class="sub-h row-h"><span>Episodes</span>${seeAll('episodes')}</div>` + rowsHTML(eps.slice(0, 4), k, { show: true })); } }).catch(() => { });
     YT.albums(q).then(r => { if (r.length) put('s-albs', `<div class="sub-h row-h"><span>Albums</span>${seeAll('albums')}</div><div class="hs">${r.slice(0, 10).map(collCard).join('')}</div>`); }).catch(() => { });
     // playlists for this search, led by a Tune Tune mix made from it; for searches like “latest hot hits tamil” they sit right under the top result
-    if (plFirst) { const pl = document.getElementById('s-pls'), top = document.getElementById('s-top'); if (pl && top) top.after(pl); }
+    if (plFirst) { const pl = document.getElementById('s-pls'), at = document.getElementById('s-lib') || document.getElementById('s-top'); if (pl && at) at.after(pl); }
     const plHead = `<div class="sub-h row-h"><span>${plFirst ? `Playlists for “${esc(q)}”` : 'Playlists'}</span>${seeAll('playlists')}</div>`;
     put('s-pls', plHead + `<div class="hs">${smixCard(q)}</div>`);
     YT.playlists(q).then(r => put('s-pls', plHead + `<div class="hs">${smixCard(q)}${r.slice(0, 12).map(collCard).join('')}</div>`)).catch(() => { });
@@ -6246,7 +6335,7 @@ function renderYtColl(e, tok) {
   const c = e.c || {}; const ar = c.kind === 'artist';
   const followed = ar && S.artists.some(x => x.id === c.id);
   if (!ar) e.src = listSrc(c);
-  const right = ar ? nbBtn('addmix', 'playlist', 'Add to an artist mix') + nbBtn('followart', followed ? 'check' : 'plus', followed ? 'Unfollow artist' : 'Follow artist') : saveBtn(e.src, e.title || c.title, e.tracks) + nbBtn('dlall', 'download', 'Download all');
+  const right = ar ? nbBtn('addmix', 'playlist', 'Add to an artist mix') + nbBtn('followart', followed ? 'check' : 'plus', followed ? 'Unfollow artist' : 'Follow artist') : pinBtn({ type: 'coll', id: c.id }) + saveBtn(e.src, e.title || c.title, e.tracks) + nbBtn('dlall', 'download', 'Download all');
   setTimeout(() => fill('#cb', tok, YT.collection(c), r => {
     e.tracks = (r.tracks || []).map(t => (c.yv ? { ...t, yv: 1 } : t)); e.title = r.title || c.title; if (!ar) setTimeout(saveBtnSync);
     const k = reg(e.tracks, { from: e.title });
@@ -6417,7 +6506,7 @@ function renderSettings(e = {}) {
       sLi({ icon: 'radio', color: '#30d158', label: 'Radio tab', hint: 'Live radio with an FM and AM tuner, next to Library', ctl: sSw('tabRadio', !!s.tabRadio) }) +
       sLi({ icon: 'grip', color: '#8e8e93', label: 'Arrange tabs', value: tabOrder().filter(tabOn).map(k => TAB_DEF[k][0]).join(', '), a: 'tabsort', chev: true }) +
       sLi({ icon: 'play', color: '#0a84ff', label: 'Continue listening (songs) on Home', hint: 'Pick your queue up where you left off', ctl: sSw('homeCont', s.homeCont !== false) }) +
-      sLi({ icon: 'pin', color: '#ff9f0a', label: 'Pinned mixes on Home', hint: 'Artist and show mixes you pin', ctl: sSw('homePins', s.homePins !== false) }) +
+      sLi({ icon: 'pin', color: '#ff9f0a', label: 'Pinned on Home', hint: 'Podcasts, playlists and mixes you pin', ctl: sSw('homePins', s.homePins !== false) }) +
       sLi({ icon: 'mic', color: '#5e5ce6', label: 'Your podcasts first', hint: 'Recently listened, downloaded and your show mixes at the top of Podcasts', ctl: sSw('podMine', s.podMine !== false) }) +
       sLi({ icon: 'explore', color: '#ff375f', label: 'Songs to browse in Search', ctl: sSw('exploreSongs', s.exploreSongs !== false) }) +
       sLi({ icon: 'mic', color: '#bf5af2', label: 'Podcasts to browse in Search', ctl: sSw('explorePods', s.explorePods !== false) }) +
@@ -6571,6 +6660,7 @@ const Actions = {
     const before = m.items.length; Mixes.add(m, x);
     if (m.items.length > before) { const a = el.querySelector('.mxr-add'); if (a) { a.innerHTML = I.check; a.classList.add('on'); } }
   },
+  pinhome() { pinToggle(curPin()); },
   mxpin() { const m = Mixes.get(cv().id); if (!m) return; m.pinned = !m.pinned; save(); buzz(); toast(m.pinned ? 'Pinned to Home' : 'Removed from Home'); softRender(); },
   mxshare() { const m = Mixes.get(cv().id); if (m) Mixes.share(m); },
   mxadd() { const m = Mixes.get(cv().id); if (m) Mixes.addMore(m); },
@@ -6828,7 +6918,9 @@ const Actions = {
   lyrmode(el, d) { S.settings.lyrMode = d.m; save(); renderLyrics(); if (d.m === 'en') lyrTranslate(); },
   skipb2() { Player.seek(Player.el.currentTime - skipSecs(-1)); }, skipf2() { Player.seek(Player.el.currentTime + skipSecs(1)); },
   keys() { showKeys(); },
-  streaktap(el) { const now = Date.now(); if (now - streakTapAt < 520) { streakTapAt = 0; streakCelebrate(el, true); Eggs.found('streak'); } else streakTapAt = now; },
+  streaktap(el) { const now = Date.now(); if (now - streakTapAt < 520) { streakTapAt = 0; streakCelebrate(el, true); Eggs.found('streak');
+      // the laser & disco light show, as before (skipped when motion is turned down)
+      if (S.settings.motion !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches) Actions.streakdisco(); } else streakTapAt = now; },
   streakdisco() {
     if (document.getElementById('confetti')) return; feedback('done');
     const c = document.createElement('canvas'); c.id = 'confetti'; document.body.appendChild(c);
@@ -7264,8 +7356,9 @@ async function loadArtCache() {
 function init() {
   try {   // iPhone/iPad: if another Home Screen app opened Tune Tune inside its own window, the music belongs to that app
     const ref = document.referrer ? new URL(document.referrer) : null, home = location.pathname.replace(/[^/]*$/, '');
-    if (IS_IOS && (navigator.standalone || matchMedia('(display-mode: standalone)').matches) && ref && ref.origin === location.origin && !ref.pathname.startsWith(home))
-      setTimeout(() => toast('Open Tune Tune from its own Home Screen icon so the lock screen comes back here', { ms: 8000 }), 2500);
+    // Shelf Shelf and other launchers open apps in their own in-app browser window, so check that case too
+    if (IS_IOS && ref && ref.origin === location.origin && !ref.pathname.startsWith(home))
+      setTimeout(() => toast('Opened from another app — open Tune Tune from its own Home Screen icon so the lock screen comes back to Tune Tune', { ms: 9000 }), 2500);
   } catch (e) { }
   if (!S.settings.rdHome1) { S.settings.homeSections.radio = false; S.settings.rdHome1 = 1; try { save(); } catch (e) { } }   // radio on Home starts off (Settings → Home & Tabs → Radio on Home)
   if (EQ_OFF_ON_CLOSE && S.settings.eqOn) { S.settings.eqOn = false; try { save(); } catch (e) { } }   // owner switch: the equalizer starts off each time the app opens
