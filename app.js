@@ -29,11 +29,19 @@ const BUILT_IN_SERVER = '';
                     true  → names with their addresses, like before
    EQ_OFF_ON_CLOSE  true  → the equalizer switches itself off whenever the app is closed and opened again;
                             people turn it on again inside the equalizer when they want it
-                    false → the equalizer stays on until the person turns it off */
+                    false → the equalizer stays on until the person turns it off
+   VOICE_SEARCH_ON  false → no microphone button anywhere (Search, Songs, Car Mode) — the default
+                    true  → the mic shows on devices that support voice search
+   LISTEN_SERVER    ''    → Listen Together works directly, no server: the shared link carries the songs and a clock,
+                            so friends start at the same moment (the default)
+                    'https://ntfy.sh' (free) or your own ntfy server → Settings → Music & Audio shows “Live sync for
+                            Listen Together”; only when that is turned on do pause, skip and seek follow the host live */
 const RELAYS_ON = true;
 const WORKERS_ON = true;
 const SHOW_SERVER_URLS = false;
 const EQ_OFF_ON_CLOSE = true;
+const VOICE_SEARCH_ON = false;
+const LISTEN_SERVER = '';
 const named = (name, host) => (SHOW_SERVER_URLS && host ? `${name} (${host})` : name);
 const hostHint = host => (SHOW_SERVER_URLS && host ? host + ' · ' : '');
 // ✏️ Links shown in Settings → More from H24 Creationz
@@ -2051,9 +2059,10 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 const Stats = {
   add(t, dt, counted) {
     const k = dayKey(); S.stats.days[k] = (S.stats.days[k] || 0) + dt;
+    try { Wrapped.track(t, dt, counted, k); Sleepy.track(dt); } catch (e) { }
     if (t.live || t.source === 'podcast' || t.yv) return;
     const p = S.stats.plays[t.id] || (S.stats.plays[t.id] = { n: 0, s: 0, t: clean(t) });
-    p.s += dt; p.last = Date.now(); if (counted) p.n++;
+    p.s += dt; p.last = Date.now(); if (counted) { p.n++; const Y = new Date().getFullYear(); p.y = p.y && typeof p.y === 'object' ? p.y : {}; p.y[Y] = (p.y[Y] || 0) + 1; }
     const keys = Object.keys(S.stats.plays);
     if (keys.length > 700) keys.sort((a, b) => (S.stats.plays[a].n - S.stats.plays[b].n) || (S.stats.plays[a].last - S.stats.plays[b].last)).slice(0, 100).forEach(x => delete S.stats.plays[x]);
     const days = Object.keys(S.stats.days); if (days.length > 120) days.sort().slice(0, days.length - 120).forEach(x => delete S.stats.days[x]);
@@ -2304,7 +2313,7 @@ const Player = {
       if (this.userPaused && !this.wantPlay && a !== Embed) { try { a.pause(); } catch (e) { } UI.state(); return; }
       this.loading = false; this.resumeTries = 0; this.failRun = 0; this.wantPlay = true; this.lastProgress = Date.now(); if (this.intrAt) { this.stopIntr(); }
       const hr = new Date().getHours();
-      if ((hr >= 23 || hr < 4) && !this.sleepAt && !this.sleepEnd && S.lastNightTip !== dayKey() && S.settings.nightTip !== false && !document.hidden) { S.lastNightTip = dayKey(); save(); setTimeout(() => toast('Late night? Stop the music in 30 minutes', { label: 'Set', ms: 6000, fn: () => { try { Player.sleep(30); UI.timerBtn(); toast('Sleep timer: 30 minutes'); } catch (e) { } } }), 2500); }
+      if ((hr >= 23 || hr < 4) && !this.sleepAt && !this.sleepEnd && S.lastNightTip !== dayKey() && S.settings.nightTip !== false && !document.hidden) { S.lastNightTip = dayKey(); save(); setTimeout(() => toast(`Late night? Smart sleep in about ${Sleepy.minutes()} min`, { label: 'Set', ms: 6000, fn: () => { try { Player.sleep('smart'); UI.timerBtn(); } catch (e) { } } }), 2500); }
       if (this.seekWant != null && this.seekFor === (t && t.id) && this.el !== Embed && Math.abs((this.el.currentTime || 0) - this.seekWant) > 1.5) { try { this.el.currentTime = this.seekWant; } catch (e) { } }
       this.seekWant = null;
       try { this._seekOn = undefined; this.session(); this.seekBtns(!!(t && t.source === 'podcast')); } catch (e) { }
@@ -2350,7 +2359,7 @@ const Player = {
       const n = this.queue[this.i + 1];
       if (n && !n.live && n.source !== 'podcast' && this.ready(n)) { this.xfStarted = true; this.i++; this.load(true, 0, false, true); }
     }
-    if (S.settings.autoplay && this.sleepEnd !== 'list' && t.source !== 'podcast' && this.repeat === 'off' && this.i >= this.queue.length - 1 && !this.extending && isFinite(a.duration) && a.duration - a.currentTime < 45) this.autoExtend();
+    if ((S.settings.autoplay || this.station) && this.sleepEnd !== 'list' && t.source !== 'podcast' && this.repeat === 'off' && this.i >= this.queue.length - 1 && !this.extending && isFinite(a.duration) && a.duration - a.currentTime < 45) this.autoExtend();
   },
   ready(n) {
     if (Pre.get(n.id) || isDl(n.id) || n.source === 'local' || n.source === 'audius' || (n.source === 'saavn' && (n.su || n.enc))) return true;
@@ -2749,6 +2758,7 @@ const Player = {
   },
   playList(list, idx = 0, from = '', shuffle = null) {
     if (!list || !list.length) return;
+    this.station = null;   // Mood radio / Language bridge set theirs again right after
     if (POD_SOLO.test(from || '') && list[idx] && list[idx].source === 'podcast') { list = [list[idx]]; idx = 0; }
     if (shuffle !== null) this.shuffle = shuffle;
     this.from = from; this.failRun = 0;
@@ -2774,6 +2784,7 @@ const Player = {
   noteSkip() {
     const t = this.cur; if (!t || t.live || t.source === 'podcast' || this.counted || !this.loaded) return;
     if ((this.el.currentTime || 0) < 10) { S.skips = S.skips || {}; S.skips[t.id] = (S.skips[t.id] || 0) + 1; }
+    if (this.station && (this.el.currentTime || 0) < 30) Stations.skipped(this.station, t);
   },
   async next(auto = false) {
     if (!auto) this.noteSkip();
@@ -2788,13 +2799,15 @@ const Player = {
     if (this.extending) return this.extending;
     this.extending = (async () => {
       const c = this.cur;
-      if (!S.settings.autoplay || !c || c.live || c.source === 'podcast' || c.yv) return false;
+      if (!(S.settings.autoplay || this.station) || !c || c.live || c.source === 'podcast' || c.yv) return false;
       const recent = new Set((S.history || []).slice(0, 25).map(x => x.id));
       const skipped = x => ((S.skips || {})[x.id] || 0) >= 3 || recent.has(x.id);
       const have = new Set(this.queue.map(x => x.id));
       let pool = [];
+      if (this.station) { try { pool = (await Stations.more(this.station)).filter(x => !have.has(x.id) && !skipped(x)); } catch (e) { } }
       const yid = ytIdOf(c);
-      if (c.source === 'saavn') { try { pool = (await YT.related(c)).filter(x => !have.has(x.id) && !skipped(x) && x.source !== 'podcast'); } catch (e) { } }
+      if (pool.length) { }
+      else if (c.source === 'saavn') { try { pool = (await YT.related(c)).filter(x => !have.has(x.id) && !skipped(x) && x.source !== 'podcast'); } catch (e) { } }
       else if (yid) { try { pool = (await YT.related({ sid: yid })).filter(x => !have.has(x.id)); } catch (e) { } }
       if (!pool.length && c.source !== 'audius') {
         try { pool = shuf((await YT.songs(`${myLangs()[0]} top songs ${YEAR}`)).filter(x => !have.has(x.id))); } catch (e) { }
@@ -2905,10 +2918,13 @@ const Player = {
   setRate(r) { this.rate = r; if (this.cur && !this.cur.live) this.el.playbackRate = r; toast(`Speed ${r}×`); },
   sleep(min) {
     clearTimeout(this.sleepT); this.sleepT = null; this.sleepEnd = false; this.sleepAt = 0; this.sleepSongs = 0;
+    if (this.smartV0 != null) { this.smartV0 = null; try { this.applyVol(); } catch (e) { } }
+    this.sleepSmart = false;
     if (typeof min === 'string' && /^s\d+$/.test(min)) { this.sleepSongs = +min.slice(1); toast('Will pause ' + sleepSongsLabel(this.sleepSongs)); UI.timerBtn(); return; }
     this.sleepClock = false;
     if (min === 'end') { this.sleepEnd = true; toast('Will pause when the current one ends'); }
     else if (min === 'list') { this.sleepEnd = 'list'; toast('Will pause when the playlist ends'); }
+    else if (min === 'smart') { const m = Sleepy.minutes(); this.sleepAt = Date.now() + m * 60000; this.sleepSmart = true; this.sleepT = setTimeout(() => this.fadeOut(), m * 60000); toast(`Smart sleep: fading out slowly over the next ${m} min`); }
     else if (min && typeof min === 'object' && min.at > Date.now()) {   // a clock time (and maybe a date)
       this.sleepAt = min.at; this.sleepClock = true; const ms = min.at - Date.now();
       if (ms < 2e9) this.sleepT = setTimeout(() => this.fadeOut(), ms);   // longer waits are caught by the check in UI.slp()
@@ -2920,10 +2936,10 @@ const Player = {
   },
   fadeOut() {
     if (this.fading) return; this.fading = true; clearTimeout(this.sleepT);
-    const a = this.el, v0 = a.volume; let k = 0;
+    const a = this.el, smart = this.smartV0 != null, v0 = smart ? this.smartV0 : a.volume; let k = 0; const vStart = a.volume;
     const iv = setInterval(() => {
-      k++; a.volume = Math.max(0, v0 * (1 - k / 20));
-      if (k >= 20) { clearInterval(iv); this.fading = false; this.userPause(); a.volume = v0; this.sleepAt = 0; this.sleepClock = false; this.sleepT = null; UI.timerBtn(); }
+      k++; a.volume = Math.max(0, vStart * (1 - k / 20));
+      if (k >= 20) { clearInterval(iv); this.fading = false; this.userPause(); a.volume = v0; this.smartV0 = null; if (smart) { try { this.applyVol(); } catch (e) { } } this.sleepSmart = false; this.sleepAt = 0; this.sleepClock = false; this.sleepT = null; UI.timerBtn(); }
     }, 150);
   },
   session() {
@@ -3080,6 +3096,7 @@ const UI = {
     const aq = $('#aqbox'); if (aq) { const k = (Player.cur && Player.cur.id) + '|' + Player.quality + '|' + Player.via + '|' + S.settings.eqOn + '|' + Src.on() + '|' + Src.describe(Player.srcPath); if (aq.dataset.k !== k) { aq.dataset.k = k; setHTML(aq, aqInner()); } }
   },
   slp() { if (Player.sleepAt && Date.now() >= Player.sleepAt && !Player.fading) Player.fadeOut();
+    if (Player.sleepSmart && Player.sleepAt && !Player.fading) Sleepy.ramp();
     const sp = document.getElementById('np-slp'); if (!sp) return; const on = !!(Player.sleepAt || Player.sleepEnd || Player.sleepSongs); if (sp.classList.contains('on') !== on) { sp.classList.toggle('on', on); UI.fitChips(); } const b = document.getElementById('np-btimer'); if (b) b.classList.toggle('on', on); if (on) { const left = Player.sleepSongs ? plural(Player.sleepSongs, 'song') : Player.sleepEnd ? (Player.sleepEnd === 'list' ? 'List end' : 'At end') : fmt(Math.max(0, (Player.sleepAt - Date.now()) / 1000)); const lb = sp.querySelector('span'); if (lb && lb.textContent !== left) lb.textContent = left; } },
   time() {
     this.slp();
@@ -3598,23 +3615,26 @@ const Wrap = {
   open() {
     const plays = Object.values(S.stats.plays || {}).filter(p => p.n > 0);
     if (!plays.length) return toast('Listen to a few songs first — your Wrapped builds itself as you play');
-    const top = Stats.top(5), arts = Stats.artists(3), mins = Stats.minutes(120), week = Stats.minutes(7), streak = Stats.streak();
+    // the year so far when this year's plays are known (Yearly Wrapped), otherwise the last few months as before
+    let w = null; try { w = Wrapped.data(); if (!w.songs.length || w.mins < 1) w = null; } catch (e) { w = null; }
+    const top = w ? w.songs : Stats.top(5), arts = w ? w.artists.map(a => ({ name: a.name, n: a.n, seed: a.t })) : Stats.artists(3), mins = w ? w.mins : Stats.minutes(120), week = Stats.minutes(7), streak = Stats.streak();
     const langs = new Map(); plays.forEach(p => { const l = String(p.t.lang || '').toLowerCase(); if (l) langs.set(l, (langs.get(l) || 0) + p.n); });
-    const lang = [...langs].sort((a, b) => b[1] - a[1])[0];
+    const lang = w ? (w.lang ? [w.lang, w.langN] : null) : [...langs].sort((a, b) => b[1] - a[1])[0];
     const nice = x => String(x || '').replace(/^./, c => c.toUpperCase());
     const n = x => Number(x || 0).toLocaleString();
     const k = reg(top.map(x => x.t), { from: 'Your Wrapped' });
     this.slides = [
-      { c: 'w1', html: `<small>${esc(TITLE)}</small><h2>Your Wrapped</h2><p>Your last few months of music, made privately on this device.</p><span class="w-hint">Tap to continue</span>` },
-      { c: 'w2', html: `<small>You listened for</small><div class="w-big">${n(mins)}</div><h3>minutes</h3><p>${week ? `${n(week)} of them this week` : 'Every minute counted'}</p>` },
+      { c: 'w1', html: `<small>${esc(TITLE)}</small><h2>${w ? `Your ${w.Y} Wrapped` : 'Your Wrapped'}</h2><p>${w ? 'Your year in music so far' : 'Your last few months of music'}, made privately on this device.</p><span class="w-hint">Tap to continue</span>` },
+      { c: 'w2', html: `<small>You listened for</small><div class="w-big">${n(mins)}</div><h3>minutes</h3><p>${w && w.best ? `Your biggest day was ${new Date(w.best.d + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'long' })} — ${n(Math.round(w.best.s / 60))} minutes` : week ? `${n(week)} of them this week` : 'Every minute counted'}</p>` },
       arts[0] && { c: 'w3', html: `<small>Your top artist</small><img class="w-art round" src="${esc(artOf(arts[0].seed, true))}" alt=""><h2>${esc(arts[0].name)}</h2><p>${plural(arts[0].n, 'play')}${arts[1] ? ` · then ${esc(arts[1].name)}${arts[2] ? ' and ' + esc(arts[2].name) : ''}` : ''}</p>` },
       top.length && { c: 'w4', html: `<small>Your top songs</small><ol class="w-list">${top.map((x, i) => `<li><b>${i + 1}</b><img src="${esc(artOf(x.t))}" alt=""><div><div>${esc(x.t.title)}</div><span>${esc(x.t.artist)} · ${plural(x.n, 'play')}</span></div></li>`).join('')}</ol>` },
       lang && { c: 'w5', html: `<small>You mostly listened in</small><div class="w-big w-word">${esc(nice(lang[0]))}</div><p>${plural(lang[1], 'play')}</p>` },
-      { c: 'w6', html: `<small>You played</small><div class="w-big">${n(plays.length)}</div><h3>${plays.length === 1 ? 'song' : 'different songs'}</h3><p>${streak > 1 ? `and listened ${streak} days in a row` : 'Keep listening — your streak starts today'}</p>` },
+      w && w.persona && { c: 'w3', html: `<small>Your listening time</small><div class="w-big w-word">${w.persona[1]}</div><h2>${esc(w.persona[0])}</h2><p>${esc(w.persona[2])}${w.pod ? ` · plus ${n(w.pod)} minutes of podcasts` : ''}</p>` },
+      { c: 'w6', html: `<small>You played</small><div class="w-big">${n(w ? w.uniq : plays.length)}</div><h3>${(w ? w.uniq : plays.length) === 1 ? 'song' : 'different songs'}</h3><p>${streak > 1 ? `and listened ${streak} days in a row` : 'Keep listening — your streak starts today'}</p>` },
       { c: 'w7', end: true, html: `<small>That’s a wrap</small><h2>Thanks for listening</h2><p>Your Wrapped stays on this device. Come back any time — it updates as you listen.</p>
-        <div class="w-btns">${top.length ? `<button class="w-btn pri" data-a="wrapplay" data-l="${k}">${I.play}Play your top songs</button>` : ''}<button class="w-btn" data-a="wrapshare">${I.share}Share</button><button class="w-btn" data-a="wrapclose">Done</button></div>` },
+        <div class="w-btns">${top.length ? `<button class="w-btn pri" data-a="wrapplay" data-l="${k}">${I.play}Play your top songs</button>` : ''}<button class="w-btn" data-a="wrapshare">${I.share}Share</button>${w ? `<button class="w-btn" data-a="wrapimg">${I.upload}Share as a Picture</button>` : ''}<button class="w-btn" data-a="wrapclose">Done</button></div>` },
     ].filter(Boolean);
-    this.share = `My ${TITLE} Wrapped 🎧\n${n(mins)} minutes of music${arts[0] ? `\nTop artist: ${arts[0].name}` : ''}${top[0] ? `\nTop song: ${top[0].t.title} — ${top[0].t.artist}` : ''}`;
+    this.share = `My ${w ? w.Y + ' ' : ''}${TITLE} Wrapped 🎧\n${n(mins)} minutes of music${arts[0] ? `\nTop artist: ${arts[0].name}` : ''}${top[0] ? `\nTop song: ${top[0].t.title} — ${top[0].t.artist}` : ''}`;
     let o = $('#wrap'); if (!o) { o = document.createElement('div'); o.id = 'wrap'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Your Wrapped'); document.body.appendChild(o); }
     o.innerHTML = `<div class="w-bars">${this.slides.map(() => '<i><b></b></i>').join('')}</div><button class="w-x" data-a="wrapclose" aria-label="Close">${I.x}</button><div class="w-stage" id="w-stage"></div>
       <button class="w-tap w-prev" data-a="wrapgo" data-d="-1" aria-label="Back"></button><button class="w-tap w-next" data-a="wrapgo" data-d="1" aria-label="Next"></button>`;
@@ -3631,6 +3651,373 @@ const Wrap = {
   },
   go(d) { if (this.i + d >= this.slides.length) return; this.show(this.i + d); },
   close() { clearTimeout(this.t); const o = $('#wrap'); if (o) { o.classList.remove('open'); setTimeout(() => { if (!o.classList.contains('open')) o.innerHTML = ''; }, 400); } document.body.classList.remove('wrap-open'); },
+};
+/* ================= Stations: Mood radio & Language bridge — endless queues that learn from skips ================= */
+const vibeOf = t => {
+  const x = `${t.title} ${t.album || ''} ${t.genre || ''}`.toLowerCase();
+  const map = [[/love|kadhal|pyaar|ishq|prema|romant|heart|dil|kanmani/, 'romantic'], [/sad|pain|alone|broken|tears|dard|soogam|virah/, 'sad'],
+    [/party|dance|kuthu|dj|club|mass|naach|thara|beat/, 'dance'], [/god|bhakti|devotional|krishna|shiva|murugan|amma|ganesh|ram|jesus|allah/, 'devotional'],
+    [/rap|hip ?hop|trap/, 'rap'], [/lofi|lo-fi|chill|slowed|reverb/, 'lofi'], [/melody|unplugged|acoustic|soft/, 'melody']];
+  for (const [re, v] of map) if (re.test(x)) return v;
+  return 'melody';
+};
+const Stations = {
+  recent() { return new Set((S.history || []).slice(0, 30).map(x => x.id)); },
+  // artists skipped twice early on this station are left out from then on
+  skipped(st, t) {
+    const a = String(t.artist || '').split(',')[0].trim().toLowerCase(); if (!a) return;
+    const k = st.kind + ':' + (st.m || st.L); S.stSkips = S.stSkips || {}; const m = S.stSkips[k] = S.stSkips[k] || {};
+    m[a] = (m[a] || 0) + 1; const keys = Object.keys(S.stSkips); if (keys.length > 40) delete S.stSkips[keys[0]];
+  },
+  avoid(st, t) { const m = (S.stSkips || {})[st.kind + ':' + (st.m || st.L)] || {}; return (m[String(t.artist || '').split(',')[0].trim().toLowerCase()] || 0) >= 2; },
+  queries(st) {
+    st.page = (st.page || 0) + 1;
+    if (st.kind === 'mood') {
+      const L = myLangs(), m = st.m.toLowerCase(), pick = L[(st.page - 1) % L.length] || '';
+      return [`${pick} ${m} songs`, m === 'throwback' ? `${pick} evergreen hits` : st.page % 2 ? `${m} songs ${YEAR}` : `best ${pick} ${m} hits`];
+    }
+    const v = st.vibe, L = st.L;
+    return [[`${L} ${v} songs`, `${L} ${v} hits`, `new ${L} ${v} songs`, `${L} ${v} songs ${YEAR}`][(st.page - 1) % 4], `${L} ${v} hits`];
+  },
+  async more(st) {
+    const qs = this.queries(st), rec = this.recent();
+    const res = await Promise.allSettled(qs.map(q => YT.songs(q)));
+    const seen = new Set(), out = [];
+    for (const t of shuf(res.flatMap(r => r.status === 'fulfilled' ? r.value || [] : []))) {
+      if (!t || t.live || t.source === 'podcast' || hiddenTag(t) || rec.has(t.id) || seen.has(t.id) || this.avoid(st, t) || ((S.skips || {})[t.id] || 0) >= 3) continue;
+      seen.add(t.id); out.push(t);
+    }
+    return notBlocked(out).slice(0, 25);
+  },
+  async moodStart(m) {
+    toast(`Tuning in to ${m} radio…`);
+    const st = { kind: 'mood', m };
+    let pool = []; try { pool = await this.more(st); } catch (e) { }
+    if (!pool.length) return toast('Couldn’t start that station — check your connection');
+    Player.playList(pool, 0, `${m} Radio`); Player.station = st; setTimeout(openNP, 250);
+  },
+  // the same feel in another language: dubbed / remade versions of this song first, then songs with the same vibe
+  async bridge(t, L) {
+    const vibe = vibeOf(t), st = { kind: 'bridge', L, vibe };
+    toast(`Finding the same vibe in ${L}…`);
+    const base = String(t.title).replace(/\(.*?\)|\[.*?\]|from .*$|-.*$/gi, '').trim();
+    let same = [], pool = [];
+    try { same = ((await YT.songs(`${base} ${L}`)) || []).filter(x => x.id !== t.id && x.source !== 'podcast' && (x.lang ? String(x.lang).toLowerCase() === L.toLowerCase() : true)).slice(0, 2); } catch (e) { }
+    try { pool = await this.more(st); } catch (e) { }
+    const have = new Set(same.map(x => x.id)), list = [...same, ...pool.filter(x => !have.has(x.id))];
+    if (!list.length) return toast(`Couldn’t find ${L} songs right now`);
+    Player.playList(list, 0, `${t.title} · in ${L}`); Player.station = st; setTimeout(openNP, 250);
+  },
+};
+function bridgeSheet(t) {
+  const cur = String(t.lang || '').toLowerCase(), mine = myLangs();
+  const all = [...new Set([...mine, ...LANGS.map(l => l[0])])].filter(L => L.toLowerCase() !== cur).slice(0, 16);
+  actionSheet({ head: textHead('Same vibe, another language', `“${t.title}” has a ${vibeOf(t)} vibe — pick a language to hear more like it`), acts: all.map(L => ({ label: L, icon: 'globe', fn: () => Stations.bridge(t, L) })) });
+}
+function moodRadioSheet() {
+  actionSheet({ head: textHead('Mood Radio', 'Endless songs in your languages for a mood — skips teach it what you don’t like'),
+    acts: MOODS.map(m => ({ label: m, icon: 'infinity', fn: () => Stations.moodStart(m) })) });
+}
+
+/* ================= Smart sleep: learns how long you usually listen at night, then fades out slowly ================= */
+const Sleepy = {
+  nightKey() { const d = new Date(), h = d.getHours(); if (h >= 21) return dayKey(d); if (h < 5) return dayKey(new Date(Date.now() - 864e5)); return ''; },
+  track(dt) {
+    const k = this.nightKey(); if (!k) return;
+    S.stats.nights = S.stats.nights || {}; const n = S.stats.nights[k] || (S.stats.nights[k] = { s: 0, a: Date.now(), b: Date.now() });
+    n.s += dt; n.b = Date.now();
+    const ks = Object.keys(S.stats.nights); if (ks.length > 30) ks.sort().slice(0, ks.length - 30).forEach(x => delete S.stats.nights[x]);
+  },
+  // nights with at least 5 minutes of listening; the length is first-to-last play that night
+  lens() { return Object.entries(S.stats.nights || {}).sort().slice(-14).map(([, n]) => n).filter(n => n.s >= 300).map(n => Math.max(n.s, (n.b - n.a) / 1000) / 60); },
+  learned() { return this.lens().length >= 3; },
+  minutes() {
+    const L = this.lens().sort((a, b) => a - b); if (L.length < 3) return 30;
+    const med = L[Math.floor(L.length / 2)]; return clamp(Math.round(med / 5) * 5, 15, 120);
+  },
+  // the last 3 minutes: volume eases down step by step (phones that don't allow volume changes just pause at the end)
+  ramp() {
+    const P = Player, left = (P.sleepAt - Date.now()) / 1000; if (left > 180 || left <= 0) return;
+    const a = P.el; if (P.smartV0 == null) P.smartV0 = a.volume;
+    try { a.volume = Math.max(0.05, P.smartV0 * (0.15 + 0.85 * left / 180)); } catch (e) { }
+  },
+};
+
+/* ================= Listen Together ================= */
+const packT = t => { const o = {}; SHARE_KEYS.forEach(([k, s2]) => { const v = t[k]; if (v === undefined || v === '' || v === false || v === 0) return; if ((k === 'art' || k === 'artLarge') && /^(data|blob):/.test(v)) return; o[s2] = v; }); return o; };
+const unpackT = o => { const t = {}; SHARE_KEYS.forEach(([k, s2]) => { if (o[s2] !== undefined) t[k] = o[s2]; }); if (!t.artLarge) t.artLarge = t.art; return clean(t); };
+const Together = {
+  room: null,     // { role: 'host' | 'guest', at, list, b, topic, es }
+  liveOk() { return !!LISTEN_SERVER && S.settings.ltLive === true; },
+  sheet() {
+    const r = this.room, live = this.liveOk();
+    if (r && r.role === 'guest') return actionSheet({ head: textHead('Listening together', `With ${r.b || 'a friend'}${r.topic && live ? ' · live sync on' : ''}`), acts: [
+      { label: 'Catch up — play in sync again', icon: 'repeat', fn: () => this.resync() },
+      { label: 'Leave', icon: 'x', danger: true, fn: () => this.leave() }] });
+    if (r && r.role === 'host') return actionSheet({ head: textHead('Listen Together is on', r.topic ? 'Live sync: pause, skip and seek follow you' : 'If you pause or skip, send a fresh link so friends catch up'), acts: [
+      { label: 'Send the link again', icon: 'share', fn: () => this.start(true) },
+      { label: 'End session', icon: 'x', danger: true, fn: () => this.leave() }] });
+    actionSheet({ head: textHead('Listen Together', `Send a link — friends hear the same song at the same moment, wherever they are.${live ? ' Live sync is on.' : ''}`), acts: [
+      { label: 'Start & share link', icon: 'share', fn: () => this.start() }] });
+  },
+  async start(again) {
+    const P = Player; if (!P.cur) return toast('Play something first');
+    const list = P.queue.slice(P.i, P.i + 40).filter(t => t && t.source !== 'local' && !t.live && !t.yv);
+    if (!list.length || list[0].id !== P.cur.id) return toast('Songs from this device can’t be shared — pick one from search');
+    const topic = this.room && this.room.role === 'host' && this.room.topic ? this.room.topic : (this.liveOk() ? 'tt-' + uid().replace(/-/g, '').slice(0, 20) : '');
+    // sharing means playing: a paused song starts again so friends join a moving clock
+    if (P.loaded && P.el.paused) { try { P.remotePlay(); } catch (e) { } }
+    const pos = +P.pos() || 0;
+    const data = { v: 1, b: (S.settings.name || '').trim(), at: Date.now() - pos * 1000, p: 0, pos, t: list.map(packT), k: topic };
+    const url = `${appBase()}?lt=${await packStr(JSON.stringify(data))}`;
+    this.room = { role: 'host', topic, at: data.at };
+    if (topic) this.publish(true);
+    shareOut({ title: 'Listen with me on Tune Tune', text: `🎧 Listen with me — “${P.cur.title}” is playing now\nTap to join in sync on Tune Tune`, url }, again ? 'Link copied' : 'Link copied — send it to friends');
+  },
+  async open(code) {
+    let d; try { d = JSON.parse(await unpackStr(code)); } catch (e) { return toast('That Listen Together link is broken'); }
+    const list = (d.t || []).map(unpackT).filter(t => t.id && t.title); if (!list.length) return toast('That session is empty');
+    const who = d.b || 'a friend';
+    actionSheet({ head: `<div class="sh col"><img src="${esc(artOf(list[0], true))}" alt="" style="width:120px;height:120px;border-radius:12px"><b>Listen with ${esc(who)}</b><div class="m-s">${esc(list[0].title)} · ${plural(list.length, 'song')}${d.k && LISTEN_SERVER ? ' · live' : ''}</div></div>`,
+      acts: [{ label: 'Join in sync', icon: 'play', fn: () => this.join(d, list) }, { label: 'Just play the songs', icon: 'playlist', fn: () => { Player.playList(list, 0, `With ${who}`); setTimeout(openNP, 250); } }] });
+  },
+  join(d, list) {
+    this.leave(true);
+    this.room = { role: 'guest', at: d.at, p: d.p, pos: d.pos, list, b: d.b, topic: d.k && this.liveOk() ? d.k : '' };
+    this.resync();
+    if (this.room.topic) this.listen();
+    if (d.k && !this.room.topic) toast(LISTEN_SERVER ? 'Turn on Live sync in Settings → Playback to follow pauses and skips' : `Joined ${d.b || 'your friend'} — playing in sync`);
+    else toast(`Joined ${d.b || 'your friend'} — playing in sync`);
+  },
+  // where the host is now: walk the songs from the start time using their lengths
+  where() {
+    const r = this.room; if (!r) return null;
+    if (r.p) return { i: 0, pos: r.pos || 0, paused: true };
+    let el = Math.max(0, (Date.now() - r.at) / 1000), i = 0;
+    while (i < r.list.length - 1 && +r.list[i].duration > 0 && el > +r.list[i].duration) { el -= +r.list[i].duration; i++; }
+    return { i, pos: el, start: Date.now() - el * 1000 };
+  },
+  resync() {
+    const w = this.where(); if (!w) return;
+    const r = this.room; Player.playList(r.list, w.i, `With ${r.b || 'a friend'}`); setTimeout(openNP, 250);
+    this.seekWhenReady(r.list[w.i].id, () => { const x = this.where(); return x ? x.pos : 0; }, w.paused);
+  },
+  seekWhenReady(id, posFn, pause) {
+    clearInterval(this.waitT); const t0 = Date.now();
+    this.waitT = setInterval(() => {
+      const P = Player; if (Date.now() - t0 > 25000 || !P.cur || P.cur.id !== id) return clearInterval(this.waitT);
+      if (P.loaded && (P.el.currentTime || 0) > 0 && !P.loading) { clearInterval(this.waitT); try { P.seek(posFn()); if (pause) P.userPause(); } catch (e) { } }
+    }, 250);
+  },
+  // live sync (only with LISTEN_SERVER set and the Settings switch on): the host posts small updates, guests follow
+  publish(force) {
+    const r = this.room; if (!r || r.role !== 'host' || !r.topic || !this.liveOk()) return;
+    const P = Player, t = P.cur; if (!t) return;
+    const st = { id: t.id, pos: +P.pos() || 0, at: Date.now(), p: P.loaded && !P.el.paused ? 0 : 1, q: packT(t) };
+    const L = this.last, exp = L ? L.pos + (L.p ? 0 : (Date.now() - L.at) / 1000) : 0;
+    if (!force && L && L.id === st.id && L.p === st.p && Math.abs(exp - st.pos) < 3 && Date.now() - (this.lastAt || 0) < 300000) return;
+    if (!force && Date.now() - (this.lastAt || 0) < 1500) { clearTimeout(this.pubT); this.pubT = setTimeout(() => this.publish(), 1600); return; }
+    this.last = st; this.lastAt = Date.now();
+    fetch(`${LISTEN_SERVER.replace(/\/+$/, '')}/${r.topic}`, { method: 'POST', body: JSON.stringify(st) }).catch(() => { });
+  },
+  listen() {
+    const r = this.room; if (!r || !r.topic || !window.EventSource) return;
+    try {
+      const es = new EventSource(`${LISTEN_SERVER.replace(/\/+$/, '')}/${r.topic}/sse?since=10m`); r.es = es;
+      es.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.event === 'message' || m.message) this.follow(JSON.parse(m.message)); } catch (e) { } };
+    } catch (e) { }
+  },
+  follow(st) {
+    const r = this.room; if (!r || r.role !== 'guest' || !st || !st.id) return;
+    const P = Player, target = () => st.pos + (st.p ? 0 : (Date.now() - st.at) / 1000);
+    if (!P.cur || P.cur.id !== st.id) {
+      const i = r.list.findIndex(x => x.id === st.id);
+      if (i >= 0) P.playList(r.list, i, `With ${r.b || 'a friend'}`); else P.playList([unpackT(st.q || {})], 0, `With ${r.b || 'a friend'}`);
+      return this.seekWhenReady(st.id, target, !!st.p);
+    }
+    if (Math.abs((+P.pos() || 0) - target()) > 2.5) P.seek(target());
+    if (st.p && P.loaded && !P.el.paused) P.userPause(); else if (!st.p && P.el.paused) P.remotePlay();
+  },
+  leave(quiet) {
+    const r = this.room; if (r && r.es) { try { r.es.close(); } catch (e) { } }
+    clearInterval(this.waitT); this.room = null; this.last = null;
+    if (!quiet && r) toast(r.role === 'host' ? 'Session ended' : 'You left the session');
+  },
+};
+
+/* ================= Your Wrapped: the year in listening, as stories ================= */
+const Wrapped = {
+  track(t, dt, counted, k) {
+    const d = new Date(), Y = d.getFullYear(); S.stats.yr = S.stats.yr || {};
+    const y = S.stats.yr[Y] || (S.stats.yr[Y] = { s: 0, pod: 0, n: 0, dn: 0, ld: '', h: Array(24).fill(0), langs: {}, best: { d: '', s: 0 } });
+    y.s += dt; y.h[d.getHours()] += dt; if (t.source === 'podcast') y.pod += dt;
+    if (y.ld !== k) { y.ld = k; y.dn++; }
+    const today = S.stats.days[k] || 0; if (today > (y.best.s || 0)) y.best = { d: k, s: today };
+    if (counted && !t.live && t.source !== 'podcast') { y.n++; const L = String(t.lang || '').trim(); if (L) y.langs[L.toLowerCase()] = (y.langs[L.toLowerCase()] || 0) + 1; }
+  },
+  data(Y = new Date().getFullYear()) {
+    const y = (S.stats.yr || {})[Y] || {};
+    const daysSec = Object.entries(S.stats.days).filter(([k]) => k.startsWith(Y + '-')).reduce((a, [, v]) => a + v, 0);
+    const secs = Math.max(y.s || 0, daysSec);
+    const plays = Object.values(S.stats.plays).map(p => ({ p, n: p.y && p.y[Y] != null ? p.y[Y] : (p.last && new Date(p.last).getFullYear() === Y ? p.n : 0) })).filter(x => x.n > 0 && x.p.t);
+    const songs = plays.sort((a, b) => b.n - a.n || b.p.s - a.p.s).slice(0, 5).map(x => ({ t: x.p.t, n: x.n }));
+    const am = new Map();
+    for (const x of plays) { const a = String(x.p.t.artist || '').split(/,|&/)[0].trim(); if (!a || /unknown/i.test(a)) continue; const v = am.get(a) || { name: a, n: 0, t: x.p.t }; v.n += x.n; am.set(a, v); }
+    const artists = [...am.values()].sort((a, b) => b.n - a.n).slice(0, 3);
+    const langs = { ...(y.langs || {}) }; if (!Object.keys(langs).length) for (const x of plays) { const L = String(x.p.t.lang || '').toLowerCase(); if (L) langs[L] = (langs[L] || 0) + x.n; }
+    const lang = Object.entries(langs).sort((a, b) => b[1] - a[1])[0];
+    const h = y.h || [], peak = h.length ? h.indexOf(Math.max(...h)) : -1;
+    const persona = peak < 0 || !Math.max(...h) ? null : peak >= 22 || peak < 4 ? ['Night owl', '🌙', 'Your music came alive after dark'] : peak < 11 ? ['Early riser', '🌅', 'You started your days with music'] : peak < 17 ? ['Daytime groover', '☀️', 'Afternoons were your soundtrack time'] : ['Evening unwinder', '🌆', 'Evenings were made for your playlists'];
+    const daysOn = y.dn || Object.keys(S.stats.days).filter(k => k.startsWith(Y + '-') && S.stats.days[k] >= 60).length;
+    return { Y, mins: Math.round(secs / 60), pod: Math.round((y.pod || 0) / 60), songs, artists, lang: lang ? titleCase(lang[0]) : '', langN: lang ? lang[1] : 0, uniq: plays.length, persona, daysOn, best: y.best && y.best.d ? y.best : null };
+  },
+  // a picture of the year for stories (top songs, artists, minutes)
+  async shareImg() {
+    const w = this.data(), Y = w.Y;
+    const lines = [[`My ${Y} on Tune Tune`, 64, 800], [`${w.mins.toLocaleString()} minutes`, 104, 900], ['Top songs', 44, 700], ...w.songs.slice(0, 5).map((x, i) => [`${i + 1}. ${x.t.title}`, 44, 500]),
+      ...(w.artists.length ? [['Top artists', 44, 700], ...w.artists.slice(0, 3).map((a, i) => [`${i + 1}. ${a.name}`, 44, 500])] : []), ...(w.lang ? [[`Mostly in ${w.lang}`, 44, 600]] : [])];
+    toast('Making your picture…');
+    const blob = await Story.render({ bg: [hue(String(Y)), 300], lines, art: w.songs[0] && w.songs[0].t }).catch(() => null);
+    if (!blob) return null;
+    Story.out(blob, `tunetune-wrapped-${Y}.png`, (Wrap.share || `My ${Y} Wrapped on Tune Tune 🎧`));
+    return true;
+  },
+};
+
+/* ================= Song story cards: a shareable picture of what's playing (cover, title, a lyric line) ================= */
+const Story = {
+  loadImg(src) {
+    return new Promise(res => {
+      if (!src) return res(null);
+      const im = new Image(); if (/^https?:/.test(src)) im.crossOrigin = 'anonymous';
+      const done = ok => { clearTimeout(t); res(ok ? im : null); }, t = setTimeout(() => done(false), 7000);
+      im.onload = () => done(true); im.onerror = () => done(false); im.src = src;
+    });
+  },
+  wrap(g, text, maxW, maxLines) {
+    const words = String(text).split(/\s+/), out = []; let line = '';
+    for (const w of words) { const tryL = line ? line + ' ' + w : w; if (g.measureText(tryL).width > maxW && line) { out.push(line); line = w; } else line = tryL; }
+    if (line) out.push(line);
+    if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
+    return out;
+  },
+  // 1080×1920 (a phone story). Covers that can't be read by the page (some sites block it) are drawn as a soft gradient instead.
+  async render({ t, lyric, bg, lines, art }) {
+    const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const h1 = bg ? bg[0] : hue((t && t.title) || 'x'), h2 = (h1 + (bg ? bg[1] : 60)) % 360;
+    const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, `hsl(${h1} 70% 45%)`); gr.addColorStop(1, `hsl(${h2} 65% 18%)`); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const src = art || t; let im = null;
+    if (src) {
+      const u = artOf(src, true); im = await this.loadImg(u);
+      if (!im && /^https?:/.test(u)) { try { const r = await fetchT(u, {}, 8000); if (r.ok) im = await this.loadImg(URL.createObjectURL(await r.blob())); } catch (e) { } }
+    }
+    if (im) {
+      // soft background: the cover shrunk to a few pixels and stretched back up (a blur that works on every browser)
+      try { const sm = document.createElement('canvas'); sm.width = 9; sm.height = 16; const sg = sm.getContext('2d'); sg.drawImage(im, 0, 0, 9, 16);
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(sm, -40, -40, W + 80, H + 80); g.fillStyle = 'rgba(0,0,0,.38)'; g.fillRect(0, 0, W, H); } catch (e) { }
+      try { g.getImageData(0, 0, 1, 1); } catch (e) { g.fillStyle = gr; g.fillRect(0, 0, W, H); im = null; }
+    }
+    const font = (s, w) => `${w} ${s}px -apple-system, "SF Pro Display", Inter, "Segoe UI", Roboto, sans-serif`;
+    g.textAlign = 'center'; g.fillStyle = '#fff';
+    if (lines) {   // a text card (Wrapped)
+      let y = 300; if (im) { const S2 = 360; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 50; g.drawImage(im, (W - S2) / 2, y, S2, S2); g.restore(); y += S2 + 110; }
+      for (const [txt, size, weight] of lines) { g.font = font(size, weight); for (const l of this.wrap(g, txt, W - 160, 2)) { y += size; g.fillText(l, W / 2, y); y += size * 0.32; } y += size > 60 ? 40 : 12; }
+    } else {
+      const S2 = 780, x = (W - S2) / 2, y0 = 300;
+      g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 70; g.shadowOffsetY = 24;
+      if (im) { g.beginPath(); if (g.roundRect) g.roundRect(x, y0, S2, S2, 36); else g.rect(x, y0, S2, S2); g.fill(); g.restore(); g.save(); g.beginPath(); if (g.roundRect) g.roundRect(x, y0, S2, S2, 36); else g.rect(x, y0, S2, S2); g.clip(); g.drawImage(im, x, y0, S2, S2); }
+      else { g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x, y0, S2, S2); g.font = font(300, 400); g.fillStyle = '#fff'; g.fillText('♪', W / 2, y0 + S2 / 2 + 100); }
+      g.restore();
+      let y = y0 + S2 + 130; g.fillStyle = '#fff';
+      g.font = font(68, 800); for (const l of this.wrap(g, t.title, W - 140, 2)) { g.fillText(l, W / 2, y); y += 84; }
+      g.font = font(44, 500); g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(this.wrap(g, t.artist || '', W - 160, 1)[0] || '', W / 2, y + 6); y += 110;
+      if (lyric) { g.font = font(50, 600); g.fillStyle = '#fff'; for (const l of this.wrap(g, `“${lyric}”`, W - 180, 3)) { g.fillText(l, W / 2, y); y += 66; } }
+    }
+    g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.92)'; g.font = font(46, 800); g.fillText('Tune Tune', W / 2, H - 150);
+    g.font = font(32, 500); g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('Free music · no account needed', W / 2, H - 98);
+    return new Promise(res => c.toBlob(b => res(b), 'image/png'));
+  },
+  lyricNow(t) {
+    try {
+      if (!lyrState || lyrState.id !== t.id || !lyrState.synced || !lyrState.synced.length) return '';
+      const p = +Player.pos() || 0; let k = -1; lyrState.synced.forEach((l, i) => { if (l.t <= p + 0.3) k = i; });
+      for (let i = Math.max(0, k); i < lyrState.synced.length; i++) { const x = String(lyrState.synced[i].text || '').trim(); if (x && x !== '♪') return x; }
+    } catch (e) { } return '';
+  },
+  async song(t) {
+    if (!t) return; toast('Making your story card…');
+    const blob = await this.render({ t, lyric: this.lyricNow(t) }).catch(() => null);
+    if (!blob) return toast('Couldn’t make the card on this device');
+    const name = `${t.title} - ${t.artist}`.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.png';
+    this.out(blob, name, `🎧 ${t.title} — ${t.artist}\nListen free on Tune Tune`, t);
+  },
+  // preview with Share (a picture where the device allows it) and Save
+  out(blob, name, text, t) {
+    const url = URL.createObjectURL(blob), file = (() => { try { return new File([blob], name, { type: 'image/png' }); } catch (e) { return null; } })();
+    const canFile = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    const link = t ? `${appBase()}?play=${enc((t.title + ' ' + (t.artist || '')).trim())}` : appBase();
+    this.cur = { blob, url, name, text, file, canFile, link };
+    actionSheet({ head: `<div class="sh col story-sh"><img class="story-img" src="${url}" alt="Story card preview"></div>`, cancel: 'Close', acts: [
+      { label: canFile ? 'Share Picture' : 'Share Link', icon: 'share', fn: () => this.shareCur() },
+      { label: 'Save Picture', icon: 'download', fn: () => this.saveCur() }] });
+  },
+  async shareCur() {
+    const c = this.cur; if (!c) return;
+    if (c.canFile) { try { await navigator.share({ files: [c.file], text: c.text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    shareOut({ title: 'Tune Tune', text: c.text, url: c.link }, 'Link copied');
+  },
+  saveCur() {
+    const c = this.cur; if (!c) return;
+    const a = document.createElement('a'); a.href = c.url; a.download = c.name; document.body.appendChild(a); a.click(); a.remove(); toast('Saving the picture');
+  },
+};
+
+/* ================= Offline Car Pack: your top 50, downloaded for the road — and a reset to free up space ================= */
+const CarPack = {
+  busy: false,
+  picks() {
+    const seen = new Set(), out = [];
+    const add = t => { if (!t || seen.has(t.id) || !canDownload(t) || t.live || t.source === 'podcast') return; seen.add(t.id); out.push(t); };
+    Stats.top(120).forEach(p => add(p.t)); KINDS.liked.get().forEach(add); dedupeSongs(hist()).forEach(add);
+    return out.slice(0, 50);
+  },
+  ids() { return (S.carPack || []).filter(id => isDl(id)); },
+  async sheet() {
+    const L = this.picks(), have = L.filter(t => isDl(t.id)).length, todo = L.length - have, mine = this.ids().length;
+    let free = ''; try { const est = navigator.storage && navigator.storage.estimate && await navigator.storage.estimate(); if (est && est.quota) free = ` · ${fmtBytes(Math.max(0, est.quota - est.usage))} free`; } catch (e) { }
+    actionSheet({ head: textHead('Offline Car Pack', L.length ? `Your top ${L.length} songs saved for the road — they play with no signal. ${have} ready${free}.` : 'Play a few songs first — the Car Pack is made from what you listen to most.'),
+      acts: [
+        this.busy ? { label: 'Stop downloading', icon: 'x', fn: () => { this.stop = true; toast('Stopping after the current song'); } }
+          : todo > 0 && { label: `Download Car Pack (${plural(todo, 'song')})`, icon: 'download', fn: () => this.run(L) },
+        have > 0 && { label: 'Open Driving Mode', icon: 'car', fn: () => { Player.playList(L.filter(t => isDl(t.id)), 0, 'Car Pack'); setTimeout(openDrive, 300); } },
+        mine > 0 && { label: `Reset Car Pack — free up space (${plural(mine, 'song')})`, icon: 'trash', danger: true, fn: () => this.reset() },
+        S.downloads.length > 0 && { label: 'Remove all downloads', icon: 'trash', danger: true, fn: () => Actions.clearDl() },
+      ].filter(Boolean) });
+  },
+  async run(L) {
+    if (this.busy) return; this.busy = true; this.stop = false;
+    const todo = L.filter(t => !isDl(t.id)); let done = 0, failed = 0; S.carPack = S.carPack || [];
+    toast(`Car Pack: downloading ${plural(todo.length, 'song')}…`);
+    const worker = async () => {
+      while (todo.length && !this.stop) {
+        const t = todo.shift();
+        try { await download(t, true); if (isDl(t.id)) { done++; if (!S.carPack.includes(t.id)) S.carPack.push(t.id); } else failed++; } catch (e) { failed++; }
+        if ((done + failed) % 5 === 0) toast(`Car Pack: ${done} downloaded…`, { ms: 1500 });
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    this.busy = false; save(); refreshIfLib();
+    if (!done) return toast(this.stop ? 'Car Pack stopped' : 'Couldn’t download the Car Pack — check your connection and try again');
+    toast(`Car Pack ready — ${plural(done, 'song')} play offline${failed ? ` (${failed} couldn’t download)` : ''}`, { label: 'Drive', ms: 6000, fn: () => { const R = L.filter(t => isDl(t.id)); if (R.length) { Player.playList(R, 0, 'Car Pack'); setTimeout(openDrive, 300); } } });
+  },
+  reset() {
+    const ids = this.ids(); if (!ids.length) return toast('Nothing to clear');
+    confirmSheet('Reset Car Pack?', `${plural(ids.length, 'song')} downloaded for the Car Pack will be removed from this device. Songs you downloaded yourself stay.`, 'Free Up Space', async () => {
+      const set = new Set(ids);
+      for (const id of ids) { await DB.del(id).catch(() => { }); await DB.del('art:' + id).catch(() => { }); dropArt(id); }
+      S.downloads = S.downloads.filter(x => !set.has(x.id)); S.carPack = []; save(); refreshIfLib(); toast('Car Pack cleared — space freed');
+    });
+  },
 };
 function renderQueue() {
   const box = $('#np-q'); const c = Player.cur; if (!c) { box.innerHTML = ''; return; }
@@ -3762,7 +4149,7 @@ function confirmSheet(title, msg, label, fn) { actionSheet({ head: textHead(titl
 const canDownload = t => ['audius', 'yt', 'deezer', 'podcast', 'saavn'].includes(t.source);
 const MENU_CATS = [[/^Go to /, 'Go to'], [/Sing Along|Speed|Party Mode|Driving Mode|Karaoke|Equalizer|^AirPlay$|^Cast$|My server|Quality Badge|Audio Quality|Next episodes/, 'Player & sound'],
   [/Song Info|Copy Lyrics|Copy Song/, 'Info & copy'], [/YouTube Music|Spotify|Station Website/, 'Open in other apps'],
-  [/^Remove|Move to Top|Save to Device|^Mark as|Hide songs|Don’t Recommend/, 'Manage']];
+  [/^Remove|Move to Top|Save to Device|^Mark as|Hide songs|Don’t Recommend/, 'Manage'], [/Story Card|Listen Together/, 'Share & together']];
 const menuCats = acts => acts.map(a => { if (!a || /^heart/.test(a.icon || '')) return a; const c = MENU_CATS.find(([re]) => re.test(a.label)); return c ? { ...a, cat: c[1] } : a; });
 function trackMenu(t, meta = {}) {
   const liked = isLiked(t.id), dl = isDl(t.id), q = enc(`${t.title} ${t.artist}`);
@@ -3772,6 +4159,7 @@ function trackMenu(t, meta = {}) {
       !meta.np && { label: 'Play Next', icon: 'playNext', fn: () => Player.playNext(t) },
       !meta.np && { label: 'Add to Queue', icon: 'queue', fn: () => Player.enqueue(t) },
       !t.live && t.source !== 'local' && t.source !== 'podcast' && { label: 'Start Radio', icon: 'infinity', fn: () => startRadio(t) },
+      !t.live && t.source !== 'local' && t.source !== 'podcast' && { label: 'Same Vibe in Another Language', icon: 'globe', fn: () => bridgeSheet(t) },
       t.source === 'podcast' && t.podId && { label: 'Go to Show', icon: 'mic', fn: () => { const open = () => go('coll', { k: 'pod', c: { kind: 'podcast', id: t.podId, title: t.artist, art: t.artLarge || t.art, source: 'pod' }, title: t.artist }); if (npOpen) { closeNP(); setTimeout(open, 380); } else open(); } },
       t.source === 'podcast' && { label: (podProg(t.id) || {}).done ? 'Mark as Unplayed' : 'Mark as Played', icon: 'check', fn: () => {
         const pp = podProg(t.id), wasDone = !!(pp && pp.done);
@@ -3805,6 +4193,8 @@ function trackMenu(t, meta = {}) {
       meta.np && S.settings.btnCast === false && (CAN_AIRPLAY || CAN_CAST) && { label: CAN_AIRPLAY ? 'AirPlay' : 'Cast', icon: CAN_AIRPLAY ? 'airplay' : 'cast', fn: () => Actions.cast() },
       WORKERS_ON && meta.np && !t.live && !['local', 'podcast', 'audius'].includes(t.source) && { label: Src.on() ? 'My server: On — turn off' : 'My server: Off — use it before YouTube', icon: 'server', fn: () => Src.set(!Src.on()) },
       meta.np && { label: S.settings.badge ? 'Hide Quality Badge' : 'Show Quality Badge', icon: 'eye', fn: () => { S.settings.badge = !S.settings.badge; save(); applyTheme(); toast(S.settings.badge ? 'Quality badge shown' : 'Quality badge hidden'); } },
+      !t.live && t.source !== 'podcast' && { label: 'Share as Story Card', icon: 'upload', fn: () => Story.song(t) },
+      meta.np && !t.live && t.source !== 'local' && { label: Together.room ? 'Listen Together — in a session' : 'Listen Together', icon: 'user', fn: () => Together.sheet() },
       { label: 'Copy Song & Artist', icon: 'copy', fn: () => copyText(`${t.title} — ${t.artist}`, 'Copied') },
       !t.live && !['local', 'podcast'].includes(t.source) && { label: 'Don’t Recommend This', icon: 'ban', fn: () => blockTrack(t) },
       !t.live && !['local', 'podcast'].includes(t.source) && { label: t.source === 'yt' ? 'Open in YouTube Music' : 'Find on YouTube Music', icon: 'ext', fn: () => window.open(t.source === 'yt' ? `https://music.youtube.com/watch?v=${t.sid}` : 'https://music.youtube.com/search?q=' + q, '_blank', 'noopener') },
@@ -3938,7 +4328,7 @@ const Voice = {
   on: null,
   plug() { return Native.plug('SpeechRecognition'); },
   ok() {
-    if (S.voiceOff) return false;
+    if (!VOICE_SEARCH_ON || S.voiceOff) return false;
     if (this.plug()) return true;
     if (window.ttDesktop || NATIVE) return false;
     return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -3952,6 +4342,7 @@ const Voice = {
     setTimeout(() => { switchTab('search'); setTimeout(() => { const i = $('#sq'); if (i) { i.value = q; searchInput(q); saveSearch(q); } }, 80); }, wasNP ? 400 : 0);
   },
   async start() {
+    if (!VOICE_SEARCH_ON) return;
     if (this.on) { try { this.on.stop(); } catch (e) { } return; }   // tap again to stop
     const SR = this.plug();
     if (SR) {
@@ -4000,7 +4391,7 @@ function openDrive() {
   setTimeout(() => Marquee.all(), 450);
   if ($('#drive')) return;
   const d = document.createElement('div'); d.id = 'drive';
-  d.innerHTML = `<div class="dv-top"><button class="dv-x" data-a="drivex" aria-label="Close Driving Mode">${I.chevDown}</button><span class="dv-clock" id="dv-clock"></span>${Voice.ok() ? `<button class="dv-x" data-a="voice" aria-label="Voice search">${I.mic}</button>` : '<span class="dv-x" aria-hidden="true"></span>'}</div>
+  d.innerHTML = `<div class="dv-top"><button class="dv-x" data-a="drivex" aria-label="Close Driving Mode">${I.chevDown}</button><span class="dv-clock" id="dv-clock"></span><span class="dv-r">${Voice.ok() ? `<button class="dv-x" data-a="voice" aria-label="Voice search">${I.mic}</button>` : ''}<button class="dv-x" data-a="carpack" aria-label="Offline Car Pack">${I.offline}</button></span></div>
     <div class="dv-art" id="dv-artw"><img class="dv-side" id="dv-prev" alt="" data-a="prev"><img id="dv-art" alt=""><img class="dv-side" id="dv-next" alt="" data-a="next"></div>
     <div class="dv-info">
     <div class="dv-t" id="dv-t"></div><div class="dv-a" id="dv-a"></div>
@@ -4133,6 +4524,7 @@ function sleepStatus() {
   if (P.sleepEnd === 'list') return 'Pausing when the playlist ends';
   if (P.sleepEnd) return 'Pausing when the current one ends';
   if (P.sleepAt && P.sleepClock) return `Pausing ${clockWhen(P.sleepAt)}`;
+  if (P.sleepAt && P.sleepSmart) return `Smart sleep · ${Math.max(1, Math.ceil((P.sleepAt - Date.now()) / 60000))} min left, fading slowly`;
   if (P.sleepAt) { const m = Math.max(1, Math.ceil((P.sleepAt - Date.now()) / 60000)); return `${m >= 60 ? sleepMinLabel(m) : m + ' min'} left`; }
   return 'Fades out gently and pauses';
 }
@@ -4144,7 +4536,9 @@ function sleepMenu(tab) {
   const tabs = [['time', 'Timer'], !live && ['songs', Units], ['clock', 'Clock']].filter(Boolean);
   let panel = '';
   if (tab === 'time') {
-    panel = `<div class="slp-grid">${SLEEP_MINS.map(m => `<button class="chip slp-c" data-a="slpset" data-v="${m}">${sleepMinLabel(m)}</button>`).join('')}</div>
+    const sm = Sleepy.minutes(), learned = Sleepy.learned();
+    panel = `<button class="slp-smart" data-a="slpset" data-v="smart"><b>🌙 Smart sleep · about ${sm} min</b><span>${learned ? 'Learned from how long you usually listen at night' : 'Learns how long you usually listen at night'} — fades out slowly over the last few minutes</span></button>
+      <div class="slp-grid">${SLEEP_MINS.map(m => `<button class="chip slp-c" data-a="slpset" data-v="${m}">${sleepMinLabel(m)}</button>`).join('')}</div>
       ${live ? '' : `<div class="slp-ends"><button class="chip slp-c" data-a="slpset" data-v="end">End of this ${P.cur && P.cur.source === 'podcast' ? 'episode' : 'song'}</button>${P.queue.length > P.i + 1 ? `<button class="chip slp-c" data-a="slpset" data-v="list">End of playlist</button>` : ''}</div>`}`;
   } else if (tab === 'songs') {
     const n = clamp(+S.settings.slpSongs || 3, 1, 50);
@@ -4721,7 +5115,8 @@ async function openSharedPlaylist(code) {
 }
 async function openShared() {
   try {
-    const u0 = new URL(location.href), mx = u0.searchParams.get('mix');
+    const u0 = new URL(location.href), mx = u0.searchParams.get('mix'), lt = u0.searchParams.get('lt');
+    if (lt) { u0.searchParams.delete('lt'); history.replaceState(history.state, '', u0.pathname + u0.search + u0.hash); return Together.open(lt); }
     if (mx) { u0.searchParams.delete('mix'); history.replaceState(history.state, '', u0.pathname + u0.search + u0.hash); return Mixes.openShared(mx); }
     const u = new URL(location.href); const pl = u.searchParams.get('pl'); const sh = u.searchParams.get('share') || u.searchParams.get('text') || u.searchParams.get('url'); const op = u.searchParams.get('open');
     if (pl || sh || op) { ['pl', 'share', 'text', 'url', 'title', 'open'].forEach(k => u.searchParams.delete(k)); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
@@ -6287,6 +6682,8 @@ function renderLibrary() {
   let html = header('Library', { right: nbBtn('newpl', 'plus', 'New playlist') + nbBtn('go', 'gear', 'Settings', 'data-v="settings"') });
   html += `<div class="nl">${items.map(([k, l, ic, n]) => `<div class="nli" data-a="go" data-v="coll" data-k="${k}" role="button" tabindex="0">${I[ic]}<div class="nb2"><span>${l}</span><span class="cnt">${n || ''}</span><span class="chev">${I.chevR}</span></div></div>`).join('')}</div>`;
   html += `<div class="nl"><div class="nli" data-a="randalbum" role="button" tabindex="0">${I.shuffle}<div class="nb2"><span>Play a random album</span><span class="chev">${I.chevR}</span></div></div><div class="nli" data-a="importpl" role="button" tabindex="0">${I.link}<div class="nb2"><span>Import a YouTube playlist</span><span class="chev">${I.chevR}</span></div></div></div>`;
+  { const cp = (S.carPack || []).filter(id => isDl(id)).length, row = (a, ic, l, n) => `<div class="nli" data-a="${a}" role="button" tabindex="0">${I[ic]}<div class="nb2"><span>${l}</span><span class="cnt">${n || ''}</span><span class="chev">${I.chevR}</span></div></div>`;
+    html += `<div class="nl">${row('moodradio', 'infinity', 'Mood Radio')}${row('wrapped', 'sparkle', `Your ${new Date().getFullYear()} Wrapped`)}${row('carpack', 'car', 'Offline Car Pack', cp)}</div>`; }
   if (S.playlists.length) html += sec('Your playlists', `<div class="hs">${S.playlists.map(myPlCard).join('')}</div>`);
   if ((S.colls || []).length) html += sec('Your mixes', `<div class="hs">${S.colls.map(mixCard).join('')}</div>`, { moreHTML: '<button class="see" data-a="go" data-v="coll" data-k="mixes">See All</button>' });
   if (hist().length) { const r = dedupeSongs(hist()).slice(0, 12); html += sec('Recently played', cardsHTML(r, reg(r, { from: 'Recently played', hist: true })), { moreK: 'history' }); }
@@ -6363,7 +6760,7 @@ function renderColl(e, tok) {
   if (e.k === 'podshows') return header('Your shows') + (S.pod.follows.length ? gridCards(S.pod.follows) : emptyState({ icon: 'mic', t: 'No shows yet', d: 'Tap Follow on any podcast to see it here.', btn: ['gopod', 'Find Podcasts'] }));
   if (e.k === 'artists') return header('Artists') + (S.artists.length ? gridCards(S.artists) : emptyState({ icon: 'user', t: 'No artists yet', d: 'Tap + on an artist’s page to follow them.' }));
   if (e.k === 'lang') { const n = (LANGS.find(x => x[0] === e.l) || [])[1]; return defsPage(tok, e.l, n && n !== e.l ? n : '', langDefs(e.l)); }
-  if (e.k === 'mood') return defsPage(tok, e.m, '', moodDefs(e.m));
+  if (e.k === 'mood') return defsPage(tok, e.m, '', moodDefs(e.m)).replace('<div id="pg">', `<div class="ch-btns mr-btns"><button class="pill" data-a="moodradio" data-m="${esc(e.m)}">${I.infinity}${esc(e.m)} Radio</button></div><div id="pg">`);
   if (e.k === 'chart') {
     const fb = chartDefs(e.r);
     if (e.r !== 'viral' && S.settings.cleanFirst === false) return dynPage(tok, e.title, 'From YouTube Music charts', async () => ((await IT.probe()) ? IT.charts(e.r === 'global' ? 'ZZ' : e.r) : null), fb);
@@ -6470,6 +6867,7 @@ function renderSettings(e = {}) {
       sLi({ icon: 'eq', color: '#ff9f0a', label: 'Equalizer', value: IS_IOS ? 'Not on iPhone' : s.eqOn ? eqName() : 'Off', a: 'eq', chev: true }) +
       (!IS_IOS && eqPins().length ? `<div class="pad"><div class="chips eqpins">${eqPins().filter(n => eqFind(n)).map(n => `<button class="chip ${s.eqOn && eqName() === n ? 'on' : ''}" data-a="eqp" data-n="${esc(n)}">${I.pin}${esc(n)}</button>`).join('')}</div></div>` : '') +
       sLi({ icon: 'infinity', color: '#30d158', label: 'Autoplay similar songs', ctl: sSw('autoplay', s.autoplay) }) +
+      (LISTEN_SERVER ? sLi({ icon: 'user', color: '#5e5ce6', label: 'Live sync for Listen Together', hint: 'Pause, skip and seek follow the person who shared the link. Uses your sync server.', ctl: sSw('ltLive', s.ltLive === true) }) : '') +
       (false && ANDROID_APP ? sLi({ icon: 'phone', color: '#ff9f0a', label: 'Pause for calls & notifications', hint: 'Like Spotify: calls pause the music and it comes back after. Notification sounds lower songs for a moment and briefly pause podcasts. Turn off to keep playing through them.', ctl: sSw('focusSmart', S.settings.focusSmart !== false) }) : '') +
       sLi({ icon: 'phone', color: '#30d158', label: 'Resume after calls', hint: 'Music continues by itself when a phone call or alarm ends', ctl: sSw('autoResume', S.settings.autoResume !== false) }) +
       sLi({ icon: 'mic', color: '#bf5af2', label: 'Mix podcasts with songs', hint: 'Off keeps podcasts and songs in separate queues', ctl: sSw('mixPods', !!S.settings.mixPods) }) +
@@ -6704,6 +7102,8 @@ const Actions = {
   hideapp() { S.settings.hideAppCard = true; save(); const c = $('.appcard'); if (c) c.remove(); },
   lang(el, d) { go('coll', { k: 'lang', l: d.l, title: d.l }); },
   mood(el, d) { go('coll', { k: 'mood', m: d.m, title: d.m }); },
+  moodradio(el, d) { buzz(); if (d.m) Stations.moodStart(d.m); else moodRadioSheet(); },
+  carpack() { buzz(); CarPack.sheet(); },
   chart(el, d) { go('coll', { k: 'chart', r: d.r, title: d.title || 'Charts' }); },
   smix(el, d) { const q = String(d.q || '').trim(); if (q) go('coll', { k: 'smix', q, title: `${titleCase(q)} Mix` }); },
   smixsave() {
@@ -6779,11 +7179,12 @@ const Actions = {
   wrapgo(el, d) { buzz(); Wrap.go(+d.d); },
   wrapclose() { Wrap.close(); },
   wrapplay(el, d) { const L = listOf(d); Wrap.close(); if (L && L.tracks.length) { Player.playList(L.tracks, 0, 'Your Wrapped'); setTimeout(openNP, 250); } },
+  async wrapimg() { Wrap.close(); if (!(await Wrapped.shareImg())) toast('Couldn’t make the picture on this device'); },
   async wrapshare() { const text = Wrap.share || ''; return shareOut({ title: 'My Wrapped', text: text + '\n' + WEB_APP_URL }, 'Copied — paste it anywhere'); },
   lyseek(el, d) { Player.seek(+d.t); lyrHold = 0; lyrTick(+d.t, true); },
   eq() { openEQ(); }, sleep() { sleepMenu(); }, speed() { speedMenu(); },
   slptab(el, d) { sleepMenu(d.k); },
-  slpset(el, d) { closeSheet(); const v = d.v; setTimeout(() => Player.sleep(v === 'end' || v === 'list' ? v : +v), 60); },
+  slpset(el, d) { closeSheet(); const v = d.v; setTimeout(() => Player.sleep(v === 'end' || v === 'list' || v === 'smart' ? v : +v), 60); },
   slpstep(el, d) { sleepWheelGo(+d.d); },
   slpsongs() {
     const w = $('#slp-wheel'); if (!w) return; const h = (w.querySelector('.slp-n') || {}).offsetHeight || 44;
@@ -7147,6 +7548,7 @@ document.addEventListener('change', e => {
     if (k === 'normalize') Player.applyVol();
     if (k === 'remind3') { if (window.ttDesktop && window.ttDesktop.setRemind) window.ttDesktop.setRemind(t.checked); const LN = Native.plug('LocalNotifications'); if (!t.checked && LN) LN.cancel({ notifications: [{ id: 7301 }] }).catch(() => { }); else Native.remind(); }
     if (k === 'autoplay') toast(t.checked ? 'Autoplay on' : 'Autoplay off');
+    if (k === 'ltLive') { toast(t.checked ? 'Live sync on — new Listen Together links follow pauses and skips' : 'Live sync off — links play in sync from the start time'); if (!t.checked && Together.room && Together.room.topic) Together.leave(true); }
     if (k === 'ownSrc') Src.set(t.checked);
     if (/^btn/.test(k)) { npButtons(); if (k === 'btnEq' && t.checked && IS_IOS) toast('Shown — but the equalizer can’t change sound on iPhone and iPad'); }
     if (k === 'roll') Marquee.all();
@@ -7372,6 +7774,7 @@ function init() {
   if (S.settings.eqPreset && !eqFind(S.settings.eqPreset)) S.settings.eqPreset = 'Custom';
   S.settings.eqPins = eqPins().filter(n => eqFind(n));
   setTimeout(() => { openShared().catch(() => { }); }, 600);
+  if (LISTEN_SERVER) setInterval(() => { if (Together.room && Together.room.role === 'host' && Together.room.topic) Together.publish(); }, 1000);
   if (!navigator.onLine) { document.body.classList.add('offline'); setTimeout(() => { if (!navigator.onLine && S.settings.offlineTips !== false && String(S.settings.name || '').trim()) { offShown = true; offlineNudge(); } }, 1600); }
   try { Native.init(); } catch (e) { warn(e); }
   loadSiteConfig().then(() => { const add = h => { try { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = h; l.crossOrigin = ''; document.head.appendChild(l); } catch (e) { } };
@@ -7429,7 +7832,7 @@ function init() {
     navigator.serviceWorker.register('sw.js').catch(() => { });
   }
   window.TuneTune = { version: VER, engine: () => (IT.ok ? 'direct' : 'mirrors') };
-  if (window.__TT_TEST__) window.TuneTune._ = { Saavn, Sing, Wrap, addHistory, softRender, openNP, YT, trackMenu, Tuner, tabOrder, setFilter, actionSheet, CAN: { CAN_TORCH, CAN_BUZZ }, FLAGS: { RELAYS_ON, WORKERS_ON, EQ_OFF_ON_CLOSE, SHOW_SERVER_URLS }, hiddenTag, notBlocked, randomAlbum, Focus, Mixes, karaokeOn, karaokeToggle, offlinePods, offlineSheet, exportData, importBackup, Use, Health, HEDGE_MS, BK, loadBackupSources, rowDl, Pod, go, Marquee, UI, podSave, podProg, rowHTML, dlProgress, sleepMenu, Src, CFG, ytWebSearch, srcInfo, Native, JSA, DES, Saavn, Player, Streams, Mirrors, IT, YT, S, nav, cv, Actions, itShelves, mem, Embed, MirrorHealth, download, share, probeAudio, qInfo, sharePlaylist, SvC, translit, Deck, SITE, Offline, landCheck, Party, offlineList, playOffline, offlineSheet, JS_RELAYS, SAAVN_DEFAULT, PIPED_DEFAULT, INV_DEFAULT, loadSiteConfig, Pre, deviceLangs, langSuggest, eqName, eqPins, Haptic, rtags: () => rtags(), podCats: () => podCats(), lyrSet: r => { lyrState = { id: Player.cur && Player.cur.id, ...r }; renderLyrics(); } };
+  if (window.__TT_TEST__) window.TuneTune._ = { Stats, Stations, Sleepy, Together, Wrapped, Story, CarPack, vibeOf, bridgeSheet, moodRadioSheet, Saavn, Sing, Wrap, addHistory, softRender, openNP, YT, trackMenu, Tuner, tabOrder, setFilter, actionSheet, CAN: { CAN_TORCH, CAN_BUZZ }, FLAGS: { RELAYS_ON, WORKERS_ON, EQ_OFF_ON_CLOSE, SHOW_SERVER_URLS }, hiddenTag, notBlocked, randomAlbum, Focus, Mixes, karaokeOn, karaokeToggle, offlinePods, offlineSheet, exportData, importBackup, Use, Health, HEDGE_MS, BK, loadBackupSources, rowDl, Pod, go, Marquee, UI, podSave, podProg, rowHTML, dlProgress, sleepMenu, Src, CFG, ytWebSearch, srcInfo, Native, JSA, DES, Saavn, Player, Streams, Mirrors, IT, YT, S, nav, cv, Actions, itShelves, mem, Embed, MirrorHealth, download, share, probeAudio, qInfo, sharePlaylist, SvC, translit, Deck, SITE, Offline, landCheck, Party, offlineList, playOffline, offlineSheet, JS_RELAYS, SAAVN_DEFAULT, PIPED_DEFAULT, INV_DEFAULT, loadSiteConfig, Pre, deviceLangs, langSuggest, eqName, eqPins, Haptic, rtags: () => rtags(), podCats: () => podCats(), lyrSet: r => { lyrState = { id: Player.cur && Player.cur.id, ...r }; renderLyrics(); } };
 }
 
 /* =====================================================================================================
