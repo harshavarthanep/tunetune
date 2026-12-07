@@ -1,0 +1,9 @@
+{
+  "musicServer": "https://tunetune.harshavarthan-e1.workers1.dev/"
+  "musicServer": "https://tunetune.monisha-s-6651.workers1.dev/" 
+  "musicServer": "https://tunetune.mohammadajmal-kt1.workers1.dev/"
+  "musicServer": "https://tunetune.yugeshraja-ps1.workers1.dev/"
+  "musicServer": "https://tunetune.wild-butterfly1-9491.workers.dev/"
+  "musicServer": "https://relay-relay.wild-butterfly1-9491.workers1.dev/"
+  "musicServer": "https://relay-relay.harshavarthan-e1.workers1.dev/proxy?url={url}"
+}
