@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tune Tune — free music for every device. No subscription, no account.</title>
+<meta name="description" content="Tune Tune is a free music player for Windows, macOS, Linux, Android, iPhone, iPad and the web. Songs in 40+ languages up to 320 kbps, karaoke Sing Along, a Party Mode light show, offline downloads and Car Mode — no subscription, no account, no ads from us.">
+<meta name="author" content="H24 Creationz">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://harshavarthanep.github.io/tunetune/download">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tune Tune">
+<meta property="og:title" content="Tune Tune — music without the monthly bill">
+<meta property="og:description" content="Free on every device. 40+ languages, up to 320 kbps, karaoke, a light show that follows the beat, and offline downloads. No account needed.">
+<meta property="og:image" content="https://harshavarthanep.github.io/tunetune/media/share.jpg">
+<meta property="og:url" content="https://harshavarthanep.github.io/tunetune/download">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Tune Tune — music without the monthly bill">
+<meta name="twitter:description" content="Free on every device. Karaoke, Party Mode, offline downloads, 40+ languages. No account.">
+<meta name="twitter:image" content="https://harshavarthanep.github.io/tunetune/media/share.jpg">
+<meta name="theme-color" content="#150c22">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="media/disco-poster.jpg">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Tune Tune","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11, macOS 10.15+, Linux, Android 6.0+, iOS 16+, iPadOS 16+, Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A free music player with songs in 40+ languages up to 320 kbps, synced lyrics and karaoke, Party Mode, podcasts, live radio, offline downloads and Car Mode. No account needed.","image":"https://harshavarthanep.github.io/tunetune/media/share.jpg","url":"https://harshavarthanep.github.io/tunetune/download","publisher":{"@type":"Organization","name":"H24 Creationz"}}
+</script>
+<style>
+/* ===== Tune Tune · product page =====
+   Night  #150c22   the stage the music plays on
+   Riser  #22133a   raised surfaces
+   Ink    #fff3f8   text
+   Lilac  #bfaed6   quieter text
+   Pink   #ff375f   Tune Tune's own colour — actions
+   Flame  #ffa31a   streaks, warmth
+   Laser  #61e6ff   light-show accents
+*/
+:root{
+  color-scheme:dark;
+  --night:#150c22;--riser:#22133a;--riser2:#2d1a4a;--line:#3a2558;--ink:#fff3f8;--lilac:#bfaed6;
+  --pink:#ff375f;--flame:#ffa31a;--laser:#61e6ff;--green:#30d158;--red:#ff453a;
+  --display:"Unbounded",ui-sans-serif,system-ui,sans-serif;
+  --body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",system-ui,sans-serif;
+  --r:22px;--wrap:1160px;--beat:.508s; /* 118 bpm — the tempo of the demo song */
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--night);color:var(--ink);font:400 17px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{max-width:100%;display:block}
+a{color:inherit}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:-.02em;line-height:1.08;margin:0}
+h2{font-size:clamp(30px,4.4vw,52px);max-width:16ch}
+h3{font-size:19px;letter-spacing:-.01em;line-height:1.25}
+p{margin:0}
+.wrap{width:min(var(--wrap),calc(100% - 40px));margin:0 auto}
+.lead{font-size:clamp(17px,1.6vw,19.5px);color:var(--lilac);max-width:58ch;margin-top:16px}
+.skip{position:absolute;left:-999px;top:8px;z-index:100;background:var(--ink);color:var(--night);padding:10px 16px;border-radius:12px;font-weight:700}
+.skip:focus{left:12px}
+:focus-visible{outline:3px solid var(--laser);outline-offset:3px;border-radius:10px}
+section{padding:clamp(72px,10vw,128px) 0;position:relative}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;cursor:pointer;font:inherit;font-weight:700;font-size:16.5px;text-decoration:none;border-radius:999px;padding:15px 26px;transition:transform .15s,filter .2s,background .2s;color:inherit;min-height:52px}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--pink);color:#fff;box-shadow:0 18px 40px -16px rgba(255,55,95,.9)}
+.btn-primary:hover{filter:brightness(1.1)}
+.btn-ghost{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.btn-ghost:hover{background:rgba(255,255,255,.12)}
+.btn-sm{padding:9px 18px;font-size:14.5px;min-height:40px}
+.btn .meta{font-weight:500;opacity:.8;font-size:.86em}
+.btn[disabled]{opacity:.45;cursor:not-allowed;box-shadow:none}
+.btn svg{width:19px;height:19px;flex:none}
+.spin{display:inline-block;width:17px;height:17px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite;flex:none;vertical-align:-3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.skel{display:inline-block;width:50px;height:.9em;border-radius:6px;vertical-align:-1px;background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(255,255,255,.4),rgba(255,255,255,.12));background-size:200% 100%;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* nav */
+.nav{position:sticky;top:0;z-index:30;backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);background:rgba(21,12,34,.72);border-bottom:1px solid rgba(255,255,255,.06)}
+.nav .wrap{display:flex;align-items:center;gap:28px;height:66px}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:18px;text-decoration:none;letter-spacing:-.02em}
+.logo img{width:34px;height:34px;border-radius:10px}
+.nav nav{display:flex;gap:22px;font-size:15px;color:var(--lilac)}
+.nav nav a{text-decoration:none}.nav nav a:hover{color:var(--ink)}
+.nav .btn{margin-left:auto}
+@media (max-width:900px){.nav nav{display:none}}
+
+/* ===== hero: the light show ===== */
+.hero{padding:clamp(40px,6vw,80px) 0 clamp(60px,8vw,100px);overflow:hidden;isolation:isolate}
+.lights{position:absolute;inset:-20% -10% -10%;z-index:-1;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 22%,#000 62%,transparent 92%);mask:linear-gradient(transparent,#000 22%,#000 62%,transparent 92%)}
+.lights i{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;mix-blend-mode:screen;animation:drift 18s ease-in-out infinite alternate}
+.lights i:nth-child(1){width:46vw;height:46vw;left:46%;top:2%;background:var(--pink)}
+.lights i:nth-child(2){width:34vw;height:34vw;left:68%;top:38%;background:#7b3dff;animation-duration:22s}
+.lights i:nth-child(3){width:30vw;height:30vw;left:30%;top:52%;background:var(--flame);opacity:.32;animation-duration:26s}
+.lights i:nth-child(4){width:22vw;height:22vw;left:78%;top:0%;background:var(--laser);opacity:.28;animation-duration:20s}
+@keyframes drift{to{transform:translate(-6vw,4vw) scale(1.15)}}
+.beams{position:absolute;left:50%;top:-30%;width:200%;height:160%;transform:translateX(-50%);z-index:-1;pointer-events:none;opacity:.22;
+  background:conic-gradient(from 180deg at 50% 0%,transparent 0 160deg,rgba(97,230,255,.5) 165deg,transparent 170deg 178deg,rgba(255,55,95,.55) 183deg,transparent 188deg 196deg,rgba(255,163,26,.5) 200deg,transparent 205deg);
+  animation:sweep 9s ease-in-out infinite alternate;-webkit-mask:linear-gradient(#000 30%,transparent 80%);mask:linear-gradient(#000 30%,transparent 80%)}
+@keyframes sweep{from{transform:translateX(-50%) rotate(-9deg)}to{transform:translateX(-50%) rotate(9deg)}}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:40px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border-radius:999px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:14.5px;color:var(--ink);text-decoration:none}
+.pill b{background:var(--flame);color:#2a1500;font-size:12.5px;padding:3px 9px;border-radius:999px}
+.hero h1{font-size:clamp(40px,6.1vw,86px);line-height:.98;letter-spacing:-.035em;margin-top:22px;font-weight:800}
+.hero h1 span{display:block}
+.hero h1 .strike{position:relative;color:var(--lilac);width:max-content;max-width:100%}
+.hero h1 .strike::after{content:"";position:absolute;left:-2%;right:-2%;top:54%;height:.11em;background:var(--pink);border-radius:9px;transform-origin:left;transform:scaleX(0);animation:strike .7s cubic-bezier(.6,0,.2,1) .9s forwards}
+@keyframes strike{to{transform:scaleX(1)}}
+.hero .lead{color:#e4d6ef;max-width:52ch}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px;align-items:center}
+.req{font-size:14px;color:var(--lilac);margin-top:14px}
+.plats{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.plats a{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--lilac);text-decoration:none;padding:7px 12px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.plats a:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+.plats svg{width:16px;height:16px}
+
+/* phone frame */
+.phone{position:relative;width:min(320px,78vw);aspect-ratio:390/844;margin:0 auto;border-radius:46px;padding:10px;background:linear-gradient(160deg,#3b2a52,#120a1c);box-shadow:0 50px 90px -30px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.12),inset 0 0 0 2px rgba(255,255,255,.05)}
+.phone img{width:100%;height:100%;object-fit:cover;border-radius:37px;background:#1a1027}
+.hero-ph{position:relative;width:min(320px,78vw);margin:0 auto}
+.hero .phone{transform:rotate(3deg);width:100%}
+.hero .phone::after{content:"";position:absolute;inset:-14%;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,rgba(255,55,95,.55),transparent);animation:pulse var(--beat) ease-out infinite}
+@keyframes pulse{0%{transform:scale(1.02);opacity:.95}70%{transform:scale(.9);opacity:.55}100%{transform:scale(.9);opacity:.55}}
+.tag{position:absolute;display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:16px;background:rgba(34,19,58,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 18px 40px -16px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.12);font-size:14px;font-weight:600;white-space:nowrap}
+.tag i{width:9px;height:9px;border-radius:50%;flex:none}
+.hero .t1{left:-8%;top:16%;transform:rotate(-4deg)}
+.hero .t2{right:-10%;top:48%;transform:rotate(3deg)}
+.hero .t3{left:-4%;bottom:12%}
+@media (max-width:900px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:56px}
+  .hero .phone{transform:none}
+  .hero .t1{left:-10%}.hero .t2{right:-12%}.hero .t3{left:-6%}
+}
+
+/* ===== the bill: what music usually costs you ===== */
+.bill{background:linear-gradient(180deg,var(--night),#1b0f2d)}
+.bill-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:56px;align-items:start}
+.bill-grid > div{position:sticky;top:110px}
+.ledger{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.ledger li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 20px;padding:20px 0;border-bottom:1px solid var(--line)}
+.ledger s{font-family:var(--display);font-weight:500;font-size:clamp(16px,2vw,21px);color:var(--lilac);text-decoration:none;position:relative;justify-self:start;max-width:100%}
+.ledger s{text-decoration:line-through 2px transparent;transition:text-decoration-color .5s ease calc(var(--d,0) * 140ms),color .5s ease calc(var(--d,0) * 140ms)}
+.ledger.on s{text-decoration-color:var(--pink);color:#9d8bb5}
+.ledger em{grid-column:1/-1;font-style:normal;color:var(--ink);font-size:16.5px}
+.ledger em b{color:var(--green);font-weight:700}
+.ledger .cost{font-family:var(--display);font-weight:700;color:var(--green);font-size:15px;align-self:center}
+@media (max-width:900px){.bill-grid{grid-template-columns:minmax(0,1fr);gap:36px}.bill-grid > div{position:static}}
+
+/* ===== see it move: the three GIFs ===== */
+.show-grid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:64px;align-items:center;margin-top:48px}
+.show-tabs{display:flex;flex-direction:column;gap:10px}
+.show-tab{display:grid;grid-template-columns:48px 1fr;gap:4px 16px;text-align:left;width:100%;padding:18px 20px;border:0;border-radius:var(--r);background:transparent;color:inherit;font:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px transparent;transition:background .25s,box-shadow .25s}
+.show-tab .ic{grid-row:1/3;width:48px;height:48px;border-radius:15px;display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.06)}
+.show-tab h3{align-self:end}
+.show-tab p{color:var(--lilac);font-size:15.5px}
+.show-tab .more{grid-column:2;display:none;margin-top:8px;color:var(--ink);font-size:15.5px}
+.show-tab .more li{margin:4px 0}
+.show-tab .more ul{margin:6px 0 0;padding-left:18px}
+.show-tab[aria-selected="true"]{background:var(--riser);box-shadow:inset 0 0 0 1px var(--line)}
+.show-tab[aria-selected="true"] .ic{background:var(--pink)}
+.show-tab[aria-selected="true"] .more{display:block}
+.show-tab:hover:not([aria-selected="true"]){background:rgba(255,255,255,.04)}
+.show-stage{position:relative}
+.show-stage .phone{width:min(330px,80vw)}
+.show-stage .phone img{transition:opacity .35s}
+.show-stage .phone.swap img{opacity:0}
+.show-cap{text-align:center;color:var(--lilac);font-size:14px;margin-top:18px}
+@media (max-width:900px){.show-grid{grid-template-columns:minmax(0,1fr);gap:40px}.show-stage{order:-1}}
+
+/* ===== demo videos (hidden until a video is added) ===== */
+#watch[hidden]{display:none}
+.vid-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}
+.vid-tabs button{border:0;cursor:pointer;font:inherit;font-weight:600;font-size:15px;padding:10px 18px;border-radius:999px;color:var(--ink);background:rgba(255,255,255,.07)}
+.vid-tabs button[aria-selected="true"]{background:var(--ink);color:var(--night)}
+.vid-box{margin-top:22px;border-radius:28px;overflow:hidden;background:#000;box-shadow:0 40px 80px -30px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.1)}
+.vid-box video,.vid-box iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}
+.vid-box.tall{max-width:380px;margin-left:auto;margin-right:auto}
+.vid-box.tall video,.vid-box.tall iframe{aspect-ratio:9/16}
+
+/* ===== everything you get ===== */
+.feat-head{display:flex;justify-content:space-between;align-items:end;gap:32px;flex-wrap:wrap}
+.feat-cols{display:grid;grid-template-columns:repeat(4,1fr);gap:40px 32px;margin-top:56px}
+.feat-cols h3{font-size:16px;color:var(--flame);margin-bottom:14px;font-family:var(--body);font-weight:700;letter-spacing:0}
+.feat-cols ul{list-style:none;margin:0;padding:0}
+.feat-cols li{padding:11px 0;border-top:1px solid var(--line)}
+.feat-cols li b{display:block;font-weight:650}
+.feat-cols li span{display:block;color:var(--lilac);font-size:15px;line-height:1.5}
+@media (max-width:1000px){.feat-cols{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.feat-cols{grid-template-columns:1fr}}
+
+/* screens strip */
+.screens{display:grid;grid-template-columns:1.6fr 1fr;gap:20px;margin-top:64px}
+.screens figure{margin:0;border-radius:var(--r);overflow:hidden;background:var(--riser);position:relative}
+.screens figure img{width:100%;height:100%;object-fit:cover}
+.screens figcaption{position:absolute;left:14px;bottom:14px;font-size:14px;font-weight:600;padding:7px 12px;border-radius:12px;background:rgba(21,12,34,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.screens .col{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.screens .col figure{aspect-ratio:720/1566}
+@media (max-width:820px){.screens{grid-template-columns:1fr}}
+
+/* ===== how a song finds its way (ladder) ===== */
+.ladder-sec{background:linear-gradient(180deg,#1b0f2d,var(--night))}
+.ladder-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:56px;align-items:start}
+.scen{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.scen button{border:0;cursor:pointer;font:inherit;font-size:14.5px;font-weight:600;padding:9px 15px;border-radius:999px;color:var(--ink);background:rgba(255,255,255,.07)}
+.scen button[aria-pressed="true"]{background:var(--ink);color:var(--night)}
+.req2{display:flex;gap:14px;align-items:center;margin-top:22px;padding:14px;border-radius:18px;background:var(--riser);box-shadow:inset 0 0 0 1px var(--line)}
+.req2 img{width:52px;height:52px;border-radius:12px}
+.req2 b{display:block}.req2 small{color:var(--lilac);font-size:14.5px}
+.dots{display:flex;gap:18px;margin-top:14px;font-size:14px;color:var(--lilac)}
+.dots i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.fine{font-size:14px;color:var(--lilac)}
+.ladder{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.rung{display:grid;grid-template-columns:38px 1fr auto;gap:14px;align-items:center;padding:16px 18px;border-radius:18px;background:var(--riser);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .3s,background .3s,opacity .3s}
+.rung .n{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:rgba(255,255,255,.08);font-size:15px}
+.rung p{color:var(--lilac);font-size:14.5px;margin-top:3px}
+.rung .st{font-size:13px;font-weight:700;white-space:nowrap}
+.rung.try{box-shadow:inset 0 0 0 2px var(--laser)}
+.rung.miss{opacity:.55}.rung.miss .st{color:var(--lilac)}
+.rung.hit{box-shadow:inset 0 0 0 2px var(--green);background:#1f2c2a}.rung.hit .st{color:var(--green)}.rung.hit .n{background:var(--green);color:#03200c}
+.rung.last.hit{box-shadow:inset 0 0 0 2px var(--red);background:#2f1620}.rung.last.hit .st{color:var(--red)}.rung.last.hit .n{background:var(--red);color:#fff}
+@media (max-width:900px){.ladder-grid{grid-template-columns:minmax(0,1fr);gap:36px}.rung{grid-template-columns:34px 1fr}.rung .st{grid-column:2}}
+
+/* ===== compare ===== */
+.tbl-wrap{margin-top:40px;overflow-x:auto;border-radius:var(--r);box-shadow:inset 0 0 0 1px var(--line);-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;min-width:680px;font-size:15.5px}
+th,td{padding:15px 18px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-family:var(--display);font-size:15px;font-weight:700;background:var(--riser)}
+thead th.us{background:var(--pink);color:#fff}
+tbody th{font-weight:600;color:var(--ink);width:30%}
+td{color:var(--lilac)}
+td.us{color:var(--ink);font-weight:600;background:rgba(255,55,95,.08)}
+tr:last-child th,tr:last-child td{border-bottom:0}
+
+/* ===== downloads ===== */
+.dl{background:radial-gradient(80% 60% at 50% 0%,rgba(255,55,95,.18),transparent 70%)}
+.release{margin-top:14px;font-size:14px;color:var(--lilac);display:flex;align-items:center;gap:8px;min-height:22px}
+.release .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(48,209,88,.2)}
+.dl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
+.os{position:relative;padding:24px;border-radius:var(--r);background:var(--riser);box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;gap:12px}
+.os.mine{box-shadow:inset 0 0 0 2px var(--pink),0 30px 60px -30px rgba(255,55,95,.6)}
+.os .tag{display:none}
+.os.mine .tag{display:inline-block;position:absolute;top:-12px;right:18px;padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--pink);color:#fff;box-shadow:none;backdrop-filter:none}
+.os .top{display:flex;align-items:center;gap:12px}
+.os .ico{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:rgba(255,255,255,.08)}
+.os .ico svg{width:22px;height:22px}
+.os .rq{font-size:14px;color:var(--lilac)}
+.os .btns{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.os .btns .btn{width:100%;justify-content:space-between;font-size:15px;padding:13px 18px;min-height:48px;text-align:left}
+.os .btns .btn .meta{white-space:nowrap}
+.os details{font-size:14.5px;color:var(--lilac)}
+.os summary{cursor:pointer;color:var(--ink);font-weight:600}
+.os ol{padding-left:20px;margin:8px 0 0}
+.os code{font-size:13px;background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px}
+@media (max-width:980px){.dl-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){.dl-grid{grid-template-columns:1fr}}
+
+/* ===== steps + shortcuts ===== */
+.steps{list-style:none;counter-reset:s;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+.steps li{counter-increment:s;padding-top:18px;border-top:2px solid var(--line)}
+.steps li::before{content:counter(s);font-family:var(--display);font-weight:800;font-size:30px;color:var(--pink);display:block;margin-bottom:8px}
+.steps b{display:block;margin-bottom:4px}
+.steps span{color:var(--lilac);font-size:15px}
+@media (max-width:960px){.steps{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.steps{grid-template-columns:1fr}}
+.keys{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:22px;font-size:14.5px;color:var(--lilac)}
+kbd{font:600 13px/1 var(--body);color:var(--ink);background:rgba(255,255,255,.08);box-shadow:inset 0 -2px 0 rgba(255,255,255,.12);padding:6px 8px;border-radius:7px;margin-right:6px}
+
+/* ===== faq ===== */
+.faq{margin-top:36px;max-width:820px}
+.faq details{border-bottom:1px solid var(--line);padding:4px 0}
+.faq summary{cursor:pointer;list-style:none;font-weight:650;font-size:17.5px;padding:16px 36px 16px 0;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";position:absolute;right:6px;top:50%;width:12px;height:12px;margin-top:-8px;border-right:2px solid var(--lilac);border-bottom:2px solid var(--lilac);transform:rotate(45deg);transition:transform .25s}
+.faq details[open] summary::after{transform:rotate(225deg);margin-top:-2px}
+.faq details p{color:var(--lilac);padding:0 0 18px;max-width:70ch}
+
+/* ===== final ===== */
+.final{text-align:center;overflow:hidden;isolation:isolate}
+.final h2{margin:0 auto;max-width:14ch;font-size:clamp(36px,6vw,72px);font-weight:800}
+.final .lead{margin-left:auto;margin-right:auto}
+.final .cta{justify-content:center}
+.eq{display:flex;justify-content:center;align-items:flex-end;gap:6px;height:46px;margin:0 auto 26px}
+.eq i{width:8px;border-radius:4px;background:var(--pink);animation:eq var(--beat) ease-in-out infinite alternate}
+.eq i:nth-child(2){animation-delay:-.2s;background:var(--flame)}.eq i:nth-child(3){animation-delay:-.35s;background:var(--laser)}.eq i:nth-child(4){animation-delay:-.1s}.eq i:nth-child(5){animation-delay:-.4s;background:var(--flame)}
+@keyframes eq{from{height:12px}to{height:46px}}
+
+footer{padding:40px 0 60px;border-top:1px solid var(--line);font-size:14px;color:var(--lilac)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center}
+footer .disc{flex-basis:100%;font-size:13px;opacity:.85;max-width:90ch}
+
+/* download sheet */
+.sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(8,4,14,.6);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;padding:16px}
+.sheet.open{opacity:1;visibility:visible}
+.sheet .box{width:min(460px,100%);background:var(--riser);border-radius:26px;padding:24px;box-shadow:0 40px 80px -20px rgba(0,0,0,.8),inset 0 0 0 1px var(--line);transform:translateY(30px);transition:transform .35s cubic-bezier(.2,1,.3,1)}
+.sheet.open .box{transform:none}
+@media (min-width:700px){.sheet{place-items:center}}
+.sheet .state{display:flex;gap:10px;align-items:center;font-weight:600;font-size:15px}
+.sheet .check{color:var(--green);font-weight:800}
+.sheet h3{margin-top:16px}
+.sheet .file{display:flex;gap:12px;align-items:center;margin-top:14px;padding:12px;border-radius:16px;background:rgba(255,255,255,.05)}
+.sheet .file img{width:40px;height:40px;border-radius:10px}
+.sheet .file b{display:block;font-size:14.5px;word-break:break-all}.sheet .file span{font-size:13px;color:var(--lilac)}
+.sheet ol{padding-left:20px;color:var(--lilac);font-size:15px}
+.sheet .row{display:flex;gap:10px}.sheet .row .btn{flex:1}
+.sheet .small{font-size:14px;color:var(--lilac);margin-top:12px;text-align:center}
+
+/* comfort */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .hero h1 .strike::after{transform:scaleX(1)}
+  .ledger s{text-decoration-color:var(--pink)}
+}
+@media (max-width:560px){
+  body{font-size:16.5px}
+  .cta .btn{width:100%}
+  .tag{font-size:13px;padding:8px 12px}
+  .hero .t2{right:-4%}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="Tune Tune home"><img src="icons/icon-192.png" alt="" width="34" height="34">Tune Tune</a>
+    <nav aria-label="Sections">
+      <a href="#why">Why</a><a href="#see">See it</a><a href="#watch" id="nav-watch" hidden>Watch</a><a href="#features">Features</a><a href="#how">How it plays</a><a href="#compare">Compare</a><a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-primary btn-sm" href="#download">Get the app</a>
+  </div>
+</header>
+
+<main id="main">
+<!-- ================= hero ================= -->
+<section class="hero" id="top">
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="beams" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div>
+      <a class="pill" href="#see"><b>New</b>Sing Along, Party Mode and Smart Shuffle</a>
+      <h1><span>Every song.</span><span>Every screen.</span><span class="strike">Zero bills.</span></h1>
+      <p class="lead">Search any song in 40+ languages and hear it in up to 320 kbps — with karaoke lyrics, a light show that follows the beat, podcasts, radio and offline downloads. No subscription, no account, no ads from us.</p>
+      <div class="cta">
+        <button class="btn btn-primary" id="hero-dl" data-platform="web" data-asset="0"><span class="lbl">Download</span><span class="meta"></span></button>
+        <a class="btn btn-ghost" href="./" data-try>Play in your browser</a>
+      </div>
+      <p class="req" id="hero-req">Works on Windows, macOS, Linux, Android, iPhone, iPad and the web.</p>
+      <div class="plats" aria-label="Other devices">
+        <a href="#os-windows">Windows</a><a href="#os-mac">macOS</a><a href="#os-linux">Linux</a><a href="#os-android">Android</a><a href="#os-ios">iPhone &amp; iPad</a><a href="#os-web">Web</a>
+      </div>
+    </div>
+    <div class="hero-ph">
+      <div class="phone"><img id="hero-gif" src="media/disco-poster.jpg" data-gif="media/disco.gif" width="390" height="844" alt="Tune Tune’s Party Mode: the album art spins on a record while coloured lights pulse to the beat"></div>
+      <span class="tag t1"><i style="background:var(--green)"></i>320 kbps, no ads</span>
+      <span class="tag t2"><i style="background:var(--flame)"></i>🔥 12-day streak</span>
+      <span class="tag t3"><i style="background:var(--laser)"></i>Party Mode follows the beat</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= the bill ================= -->
+<section class="bill" id="why">
+  <div class="wrap bill-grid">
+    <div>
+      <h2>Music shouldn’t come with a bill.</h2>
+      <p class="lead">Most music apps make you pay — with money, with ads, or with your data. Tune Tune crosses all of that out. Here’s what you stop paying.</p>
+    </div>
+    <ol class="ledger" id="ledger">
+      <li style="--d:0"><s>A subscription every month</s><span class="cost">Free</span><em>No trial that turns into a bill. <b>Every feature is included.</b></em></li>
+      <li style="--d:1"><s>An ad every few songs</s><span class="cost">Gone</span><em>Most songs play as clean audio. <b>No ads from us, ever.</b></em></li>
+      <li style="--d:2"><s>An account before the first song</s><span class="cost">Skip it</span><em>No email, no password, no card. <b>Open it and press play.</b></em></li>
+      <li style="--d:3"><s>Silence when the signal drops</s><span class="cost">Covered</span><em>Songs you play are saved for you automatically. <b>Offline Mix keeps the music going.</b></em></li>
+      <li style="--d:4"><s>A different app for every device</s><span class="cost">One app</span><em><b>Windows, Mac, Linux, Android, iPhone, iPad and the web</b> — the same look and features.</em></li>
+      <li style="--d:5"><s>Your listening habits, sold for ads</s><span class="cost">Private</span><em>Favorites, history and stats <b>stay on your device.</b> No tracking.</em></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= see it move ================= -->
+<section id="see">
+  <div class="wrap">
+    <h2>Things your music app can’t do.</h2>
+    <p class="lead">These are real recordings of Tune Tune. Pick one to watch it.</p>
+    <div class="show-grid">
+      <div class="show-tabs" role="tablist" aria-label="Features to watch">
+        <button class="show-tab" role="tab" aria-selected="true" data-gif="media/disco.gif" data-poster="media/disco-poster.jpg" data-alt="Party Mode lights changing between Disco, Lasers and Rings">
+          <span class="ic" aria-hidden="true">🪩</span><h3>Party Mode</h3><p>Turn any song into a light show.</p>
+          <div class="more"><p>Tap the disco ball in the player. The screen fills with lights that pulse with the beat.</p><ul><li>Five styles: Disco, Waves, Lasers, Rings and a gentle Calm</li><li>Phones can flash the torch and buzz on the beat</li><li>Great on a TV or a laptop at a party</li></ul></div>
+        </button>
+        <button class="show-tab" role="tab" aria-selected="false" data-gif="media/sing-along.gif" data-poster="media/sing-poster.jpg" data-alt="Synced lyrics, then full-screen Sing Along with each word lighting up as it is sung">
+          <span class="ic" aria-hidden="true">🎤</span><h3>Sing Along</h3><p>Karaoke for every song with lyrics.</p>
+          <div class="more"><p>Lyrics follow the song line by line. Open Sing Along and each word lights up as it’s sung.</p><ul><li>Tap any line to jump to that part of the song</li><li>Translate lyrics into English with one tap</li><li>Karaoke mode lowers the vocals on many songs</li></ul></div>
+        </button>
+        <button class="show-tab" role="tab" aria-selected="false" data-gif="media/car-mode.gif" data-poster="media/car-poster.jpg" data-alt="Car Mode with big buttons, skipping between songs, adding a favorite and pausing">
+          <span class="ic" aria-hidden="true">🚗</span><h3>Car Mode</h3><p>Big buttons you can hit without looking.</p>
+          <div class="more"><p>One tap in the player turns your phone into a car stereo: huge controls, a clock and what’s up next.</p><ul><li>Swipe the cover to skip, or tap the songs on either side</li><li>Turn your phone sideways and it switches to Car Mode by itself</li><li>Voice search where your phone supports it</li></ul></div>
+        </button>
+      </div>
+      <div class="show-stage">
+        <div class="phone" id="show-phone"><img id="show-img" src="media/disco-poster.jpg" width="390" height="844" alt="Party Mode lights changing between Disco, Lasers and Rings" loading="lazy"></div>
+        <p class="show-cap" id="show-cap">Recorded on a phone, playing on a loop</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= demo videos — shown only once a video is added (see DEMO_VIDEOS below) ================= -->
+<section id="watch" hidden>
+  <div class="wrap">
+    <h2 id="watch-h">Tune Tune in 30 seconds.</h2>
+    <p class="lead">See the player, the lyrics and Party Mode in action.</p>
+    <div class="vid-tabs" role="tablist" aria-label="Choose a video" id="vid-tabs"></div>
+    <div class="vid-box" id="vid-box"></div>
+  </div>
+</section>
+
+<!-- ================= features ================= -->
+<section id="features">
+  <div class="wrap">
+    <div class="feat-head">
+      <div><h2>Everything you’d pay for, included.</h2>
+      <p class="lead">No “premium” tier, no locked buttons. This is the whole app.</p></div>
+    </div>
+    <div class="feat-cols">
+      <div><h3>Listen</h3><ul>
+        <li><b>Any song, 40+ languages</b><span>Tamil, Hindi, Telugu, English, Korean, Spanish, Arabic and many more.</span></li>
+        <li><b>Up to 320 kbps</b><span>A badge on every song shows the exact quality and where it’s from.</span></li>
+        <li><b>Podcasts and live radio</b><span>Shows from around the world and thousands of stations, one search box.</span></li>
+        <li><b>Plays with the screen off</b><span>Lock-screen, headphone and car controls on every device.</span></li>
+        <li><b>Car Mode</b><span>Huge buttons and voice search. Turn your phone sideways and it switches by itself.</span></li>
+      </ul></div>
+      <div><h3>Make it yours</h3><ul>
+        <li><b>Home that learns you</b><span>Quick picks, artist mixes and Continue listening from what you play.</span></li>
+        <li><b>Smart Shuffle</b><span>Tap shuffle twice and Tune Tune mixes songs you might like into your playlist.</span></li>
+        <li><b>Streaks and surprises</b><span>Build a daily listening streak and hunt for nine hidden easter eggs.</span></li>
+        <li><b>10-band equalizer</b><span>Presets like Bass Boost and Vocal, plus your own saved sound.</span></li>
+        <li><b>Your Replay</b><span>Your top songs, artists and minutes — your own year in music.</span></li>
+        <li><b>Bring your playlists</b><span>Import a YouTube or YouTube Music playlist with one link.</span></li>
+      </ul></div>
+      <div><h3>Never without music</h3><ul>
+        <li><b>Downloads</b><span>Save songs and episodes to play on flights, in the metro, anywhere.</span></li>
+        <li><b>Offline Mix</b><span>Songs you play are kept automatically, ready when the signal drops.</span></li>
+        <li><b>150+ free sources</b><span>If one is busy, Tune Tune quietly tries the next. You just hear the song.</span></li>
+        <li><b>Your own music files</b><span>Play MP3, FLAC and more from your device. They never leave it.</span></li>
+        <li><b>Sleep timer</b><span>The music fades out gently when you drift off.</span></li>
+      </ul></div>
+      <div><h3>On every screen</h3><ul>
+        <li><b>Seven platforms</b><span>Windows (Intel, AMD and ARM), Mac (Apple silicon and Intel), Linux, Android, iPhone, iPad and the web.</span></li>
+        <li><b>Cast and AirPlay</b><span>Send music to TVs and speakers where your device supports it.</span></li>
+        <li><b>Widget and tray controls</b><span>Android home-screen widget; play and skip from the Windows taskbar.</span></li>
+        <li><b>Share to any app</b><span>Send a song, playlist or mix to WhatsApp, Telegram or anywhere — it opens in Tune Tune.</span></li>
+        <li><b>Dark or paper white</b><span>Follows your device, with text-size and motion settings for comfort.</span></li>
+      </ul></div>
+    </div>
+    <div class="screens">
+      <figure><img src="media/player-desktop.jpg" alt="Tune Tune on a computer with synced lyrics beside the album art" loading="lazy" width="1600" height="1000"><figcaption>Lyrics on a laptop</figcaption></figure>
+      <div class="col">
+        <figure><img src="media/home-phone.jpg" alt="The Home page with quick picks and top songs in your languages" loading="lazy" width="720" height="1566"><figcaption>Home</figcaption></figure>
+        <figure><img src="media/eq-phone.jpg" alt="The 10-band equalizer with presets" loading="lazy" width="720" height="1566"><figcaption>Equalizer</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= how a song finds its way ================= -->
+<section id="how" class="ladder-sec">
+  <div class="wrap ladder-grid">
+    <div>
+      <h2>Press play. It finds the song.</h2>
+      <p class="lead">Tune Tune doesn’t depend on one server. It walks down this list until something answers — usually in under a second — and remembers what worked.</p>
+      <div class="scen" role="group" aria-label="Try a scenario">
+        <button data-s="0" aria-pressed="true">A popular song</button>
+        <button data-s="1" aria-pressed="false">A rare remix</button>
+        <button data-s="2" aria-pressed="false">No internet</button>
+        <button data-s="3" aria-pressed="false">Only on YouTube</button>
+      </div>
+      <div class="req2"><img src="media/song-cover.jpg" alt="" width="52" height="52"><div><b id="req-t">Midnight Monsoon</b><small id="req-s">Looking for the cleanest copy…</small></div></div>
+      <div class="dots"><span><i style="background:var(--green)"></i>Free source</span><span><i style="background:var(--red)"></i>YouTube player</span></div>
+    </div>
+    <ol class="ladder" id="ladder">
+      <li class="rung"><span class="n">1</span><div><h3>Already on your device</h3><p>Downloads and songs saved automatically start instantly, even offline.</p></div><span class="st"></span></li>
+      <li class="rung"><span class="n">2</span><div><h3>Free JioSaavn routes</h3><p>Dozens of free relays and community servers are tried a few at a time; the fastest wins. Up to 320 kbps.</p></div><span class="st"></span></li>
+      <li class="rung"><span class="n">3</span><div><h3>Matched from the charts</h3><p>Chart hits and YouTube songs are matched to a clean copy whenever one exists.</p></div><span class="st"></span></li>
+      <li class="rung"><span class="n">4</span><div><h3>YouTube Music audio, ad-free</h3><p>Just the audio, through 70+ public mirrors that refresh themselves.</p></div><span class="st"></span></li>
+      <li class="rung last"><span class="n">5</span><div><h3>The YouTube player</h3><p>Only for the rare song nothing above has. YouTube’s own ads can appear here — never ads from Tune Tune.</p></div><span class="st"></span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= compare ================= -->
+<section id="compare">
+  <div class="wrap">
+    <h2>An honest side-by-side.</h2>
+    <p class="lead">Paid apps are great if you want to pay every month. Free apps cost you in ads and missing features.</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th scope="col"><span class="sr" style="position:absolute;left:-9999px">Feature</span></th><th scope="col" class="us">Tune Tune</th><th scope="col">Typical free music apps</th><th scope="col">Paid subscriptions</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Price</th><td class="us">Free</td><td>Free</td><td>Monthly fee</td></tr>
+        <tr><th scope="row">Account</th><td class="us">Not needed</td><td>Sign-up required</td><td>Sign-up and payment card</td></tr>
+        <tr><th scope="row">Ads</th><td class="us">None from us*</td><td>Audio and video ads</td><td>None</td></tr>
+        <tr><th scope="row">Sound quality</th><td class="us">Up to 320 kbps, shown on every song</td><td>Often lower</td><td>High; some offer lossless</td></tr>
+        <tr><th scope="row">Downloads and offline play</th><td class="us">Yes, plus an automatic Offline Mix</td><td>Usually not</td><td>Yes</td></tr>
+        <tr><th scope="row">Pick any song, skip freely</th><td class="us">Yes</td><td>Often limited on phones</td><td>Yes</td></tr>
+        <tr><th scope="row">Synced lyrics and karaoke</th><td class="us">Yes, with Sing Along</td><td>Varies</td><td>Lyrics yes; karaoke varies</td></tr>
+        <tr><th scope="row">Party light show</th><td class="us">Yes, five styles</td><td>Rare</td><td>Rare</td></tr>
+        <tr><th scope="row">10-band equalizer</th><td class="us">Yes, with presets</td><td>Rare</td><td>Basic or none</td></tr>
+        <tr><th scope="row">Windows, Mac, Linux, Android, iPhone, iPad, web</th><td class="us">All of them</td><td>Some</td><td>Most — Linux often missing</td></tr>
+        <tr><th scope="row">Your listening data</th><td class="us">Stays on your device</td><td>Used for ads</td><td>Kept by the service</td></tr>
+        <tr><th scope="row">Licensed catalog and editors’ playlists</th><td class="us">Plays from public sources</td><td>Yes</td><td>Yes</td></tr>
+      </tbody>
+    </table></div>
+    <p class="fine" style="margin-top:14px">* The YouTube player is used only when no clean source has a song, and YouTube may show its own ads there. Comparisons describe typical free and paid plans; every service is different and changes over time.</p>
+  </div>
+</section>
+
+<!-- ================= download ================= -->
+<section id="download" class="dl">
+  <div class="wrap">
+    <h2>Get Tune Tune. It’s free.</h2>
+    <p class="lead">Pick your device. Your favorites and downloads stay on the device you use.</p>
+    <div class="release" id="release"></div>
+    <div class="dl-grid" id="dl-grid"></div>
+  </div>
+</section>
+
+<!-- ================= first minute ================= -->
+<section id="use">
+  <div class="wrap">
+    <h2>Up and playing in a minute.</h2>
+    <ol class="steps">
+      <li><b>Get the app</b><span>Download it above, or open it in your browser. On iPhone, add it to your Home Screen.</span></li>
+      <li><b>Pick your languages</b><span>Home fills with top songs in the languages you choose.</span></li>
+      <li><b>Search and play</b><span>Type or use your voice. Songs, albums, artists, podcasts and stations.</span></li>
+      <li><b>Try Smart Shuffle</b><span>Tap shuffle twice in the player and Tune Tune keeps the music going with songs you might like.</span></li>
+      <li><b>Make it yours</b><span>Tap ♥ for favorites, build playlists and download for offline.</span></li>
+    </ol>
+    <div class="keys" aria-label="Keyboard shortcuts on a computer"><span><kbd>Space</kbd>Play or pause</span><span><kbd>N</kbd><kbd>P</kbd>Next or previous</span><span><kbd>Y</kbd>Lyrics</span><span><kbd>E</kbd>Equalizer</span><span><kbd>X</kbd>Party Mode</span><span><kbd>D</kbd>Car Mode</span><span><kbd>/</kbd>Search</span><span><kbd>?</kbd>All shortcuts</span></div>
+  </div>
+</section>
+
+<!-- ================= faq ================= -->
+<section id="faq">
+  <div class="wrap">
+    <h2>Questions, answered.</h2>
+    <div class="faq">
+      <details><summary>Is Tune Tune really free?</summary><p>Yes. There’s no subscription, no trial and no account. Every feature on this page is included.</p></details>
+      <details><summary>Are there ads?</summary><p>Not from us. Most songs play as clean audio with no ads at all. The YouTube player is used only as a last resort for songs no clean source has, and YouTube may show its own ads there. Those songs show a red dot on the quality badge.</p></details>
+      <details><summary>What if a song won’t play?</summary><p>Tune Tune checks more than 150 free sources and plays from whichever answers first. Dead sources are skipped and checked again later, so it keeps working without you doing anything. Settings › Music Sources › Test music sources shows what works on your network.</p></details>
+      <details><summary>Does it work offline?</summary><p>Yes, for songs you’ve downloaded and songs Tune Tune saved automatically. Open Library › Offline Mix to play them with no connection. Searching and new songs need the internet.</p></details>
+      <details><summary>Does music keep playing when my screen is off?</summary><p>Yes, with lock-screen and headphone controls on every device. On iPhone, songs that play through the YouTube player pause when the screen locks — Apple doesn’t allow those to play in the background.</p></details>
+      <details><summary>Do I need an account? Where is my data kept?</summary><p>No account is needed. Your favorites, playlists, downloads, history and listening stats are stored only on your device. You can back them up and restore them from Settings.</p></details>
+      <details><summary>Will it send me notifications?</summary><p>Only if you allow it, and only a gentle reminder if you haven’t listened for a few days — at most two, never spam. Change it or turn it off in Settings.</p></details>
+      <details><summary>Windows or macOS says the app is from an unknown developer. Is it safe?</summary><p>That message appears for new apps without a paid signing certificate. On Windows choose <b>More info › Run anyway</b>. On macOS open <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>. You only do this once. If macOS says the app “is damaged”, open Terminal, run <code>xattr -cr "/Applications/Tune Tune.app"</code> and open it again.</p></details>
+      <details><summary>Which Windows and Mac computers does it run on?</summary><p>Windows 10 and 11 on Intel and AMD processors, plus a separate version for Windows on ARM. macOS 10.15 or later on both Apple silicon and Intel Macs.</p></details>
+      <details><summary>Why is there no App Store download for iPhone?</summary><p>Apple only allows App Store installs. Open Tune Tune in Safari, tap <b>Share › Add to Home Screen</b>, and it opens full-screen like any other app. The equalizer isn’t available on iPhone and iPad because of Apple’s limits on web apps.</p></details>
+      <details><summary>How do I update?</summary><p>The web app and iPhone version update themselves. For the Windows, Mac, Linux and Android apps, download the new version from this page and install it over the old one — your library stays.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="wrap">
+    <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <h2>Your next song is one tap away.</h2>
+    <p class="lead">Free, private and ready on every device you own.</p>
+    <div class="cta">
+      <button class="btn btn-primary" id="final-dl" data-platform="web" data-asset="0"><span class="lbl">Download</span><span class="meta"></span></button>
+      <a class="btn btn-ghost" href="./" data-try>Play in your browser</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Tune Tune, built by H24 Creationz</span>
+    <a href="./" data-try>Open the web app</a>
+    <a href="#download">All downloads</a>
+    <p class="disc">Tune Tune is an independent player and isn’t affiliated with JioSaavn, YouTube, Apple, Google or any music service. Music, podcasts and stations are streamed from public sources and belong to their owners.</p>
+  </div>
+</footer>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="box">
+    <div class="state" id="sheet-state"><span class="spin"></span>Preparing your download…</div>
+    <h3 id="sheet-title">Tune Tune</h3>
+    <div class="file"><img src="icons/icon-192.png" alt="" width="40" height="40"><div><b id="sheet-file"></b><span id="sheet-size"></span></div></div>
+    <ol id="sheet-steps"></ol>
+    <div class="row"><button class="btn btn-ghost" id="sheet-close">Done</button><button class="btn btn-primary" id="sheet-retry">Download again</button></div>
+    <p class="small">Need another device? <a href="#download" id="sheet-other">See all downloads</a></p>
+  </div>
+</div>
+<script>
+(function () {
+  /* the app's address and where release files live are worked out automatically on GitHub Pages */
+  var host = location.hostname, seg = location.pathname.split('/').filter(Boolean), gh = /\.github\.io$/.test(host);
+  var REPO = (gh ? host.split('.')[0] : 'harshavarthanep') + '/' + (gh && seg.length && !/\.html?$/.test(seg[0]) ? seg[0] : 'tunetune');
+  var TRY_URL = './';
+  var LATEST = 'https://github.com/' + REPO + '/releases/latest/download/';
+
+  var P = {
+    windows: { name: 'Windows', icon: 'win', req: 'Windows 10 or 11, Intel and AMD',
+      files: [{ label: 'Download installer', asset: 'TuneTune-Windows-Setup-x64.exe' }, { label: 'Portable — no install', asset: 'TuneTune-Windows-Portable.exe' }, { label: 'Windows on ARM', asset: 'TuneTune-Windows-Setup-arm64.exe' }],
+      steps: ['Open <b>TuneTune-Windows-Setup-x64.exe</b> from your Downloads.', 'If Windows shows “Windows protected your PC”, click <b>More info → Run anyway</b>.', 'Tune Tune opens and appears in the Start menu. Music files can open with it too.'] },
+    mac: { name: 'macOS', icon: 'mac', req: 'macOS 10.15 or later, Apple silicon and Intel',
+      files: [{ label: 'Download for Mac', asset: 'TuneTune-Mac.dmg' }, { label: 'Zip version', asset: 'TuneTune-Mac.zip' }],
+      steps: ['Open <b>TuneTune-Mac.dmg</b> and drag Tune Tune into <b>Applications</b>.', 'Open Tune Tune from Applications.', 'If macOS can’t check the developer, open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>. You only do this once.'] },
+    linux: { name: 'Linux', icon: 'linux', req: '64-bit Ubuntu, Debian, Fedora and more; ARM too',
+      files: [{ label: 'Download .deb — Ubuntu, Debian', asset: 'TuneTune-Linux-amd64.deb' }, { label: 'Download AppImage', asset: 'TuneTune-Linux-x86_64.AppImage' }, { label: 'ARM .deb', asset: 'TuneTune-Linux-arm64.deb' }, { label: 'ARM AppImage', asset: 'TuneTune-Linux-arm64.AppImage' }],
+      steps: ['<b>.deb:</b> double-click to install, or run <code>sudo apt install ./TuneTune-Linux-amd64.deb</code>.', '<b>AppImage:</b> right-click → Properties → allow it to run as a program, then double-click it.', 'Find Tune Tune in your app menu.'] },
+    android: { name: 'Android', icon: 'android', req: 'Android 6.0 or later, about 4.5 MB',
+      files: [{ label: 'Download APK', asset: 'TuneTune-Android.apk' }],
+      steps: ['Open <b>TuneTune-Android.apk</b> from your notifications or Downloads.', 'If asked, allow your browser to <b>install unknown apps</b>.', 'Tap <b>Install</b>, then open Tune Tune. Long-press your home screen to add the widget.'] },
+    ios: { name: 'iPhone & iPad', icon: 'ios', req: 'iOS and iPadOS 16 or later, in Safari', web: true,
+      steps: ['Open Tune Tune in <b>Safari</b>.', 'Tap the <b>Share</b> button.', 'Tap <b>Add to Home Screen</b>. Tune Tune now opens full-screen like any app.'] },
+    web: { name: 'Web', icon: 'web', req: 'Chrome, Edge, Firefox or Safari', web: true,
+      steps: ['Open the web app — nothing to install.', 'In Chrome or Edge you can also <b>install</b> it from the address bar to give it its own window.'] }
+  };
+  var ICONS = {
+    win: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3zm0 13 7.5 1.1v-7H3zM11.5 4.3 21 3v8.5h-9.5zm0 15.4L21 21v-8.4h-9.5z"/></svg>',
+    mac: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
+    linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg>',
+    android: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 9h12v8a2 2 0 0 1-2 2h-1v3h-2v-3h-2v3H9v-3H8a2 2 0 0 1-2-2zm-3 0h2v7H3zm16 0h2v7h-2zM7.5 8a4.5 4.5 0 0 1 9 0z"/></svg>',
+    ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+    web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>'
+  };
+
+  /* which device is the visitor on? */
+  var ua = navigator.userAgent;
+  var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+  var mine = /android/i.test(ua) ? 'android'
+    : (/iPad|iPhone|iPod/.test(ua) || (/Mac/.test(plat) && navigator.maxTouchPoints > 1)) ? 'ios'
+    : (/Win/i.test(plat) || /Windows/i.test(ua)) ? 'windows'
+    : (/Mac/i.test(plat) || /Macintosh/.test(ua)) ? 'mac'
+    : /Linux|X11|CrOS/i.test(plat + ' ' + ua) ? 'linux' : 'web';
+  var armWin = mine === 'windows' && /arm/i.test(ua);
+
+  /* latest release: version, date and file sizes */
+  var release = null, releaseFailed = false;
+  function fmtSize(b) { return b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'; }
+  function asset(name) {
+    if (!release) return releaseFailed ? { url: LATEST + name, size: null, ok: true } : null;
+    var a = (release.assets || []).filter(function (x) { return x.name === name; })[0];
+    return a ? { url: a.browser_download_url, size: a.size, ok: true } : { ok: false };
+  }
+  function metaFor(a) { return !a ? '<span class="skel"></span>' : (a.ok ? (a.size ? fmtSize(a.size) : '') : 'Coming soon'); }
+
+  var grid = document.getElementById('dl-grid');
+  var order = ['windows', 'mac', 'linux', 'android', 'ios', 'web'];
+  order.sort(function (a, b) { return (b === mine) - (a === mine); });
+
+  function renderCards() {
+    grid.innerHTML = order.map(function (id) {
+      var p = P[id];
+      var btns = p.web
+        ? '<a class="btn btn-primary" data-try href="' + TRY_URL + '"><span>' + (id === 'ios' ? 'Open in Safari' : 'Open the web app') + '</span></a>'
+        : p.files.map(function (f, i) {
+            var a = asset(f.asset);
+            return '<button class="btn ' + (i ? 'btn-ghost' : 'btn-primary') + '" data-platform="' + id + '" data-asset="' + i + '"' + (a && !a.ok ? ' disabled' : '') + '>' +
+              '<span class="lbl">' + f.label + '</span> <span class="meta">' + metaFor(a) + '</span></button>';
+          }).join('');
+      return '<div class="os' + (id === mine ? ' mine' : '') + '" id="os-' + id + '">' +
+        '<span class="tag">Your device</span>' +
+        '<div class="top"><div class="ico">' + ICONS[p.icon] + '</div><h3>' + p.name + '</h3></div>' +
+        '<p class="rq">' + p.req + '</p>' +
+        '<div class="btns">' + btns + '</div>' +
+        '<details><summary>How to install</summary><ol>' + p.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol></details>' +
+        '</div>';
+    }).join('');
+  }
+  function renderHero() {
+    var p = P[mine], idx = armWin ? 2 : 0;
+    ['hero-dl', 'final-dl'].forEach(function (id) {
+      var b = document.getElementById(id);
+      b.dataset.platform = mine; b.dataset.asset = String(idx);
+      if (p.web) { b.querySelector('.lbl').textContent = mine === 'ios' ? 'Add to iPhone' : 'Open the web app'; b.querySelector('.meta').textContent = ''; b.disabled = false; return; }
+      var a = asset(p.files[idx].asset);
+      b.querySelector('.lbl').textContent = 'Download for ' + p.name;
+      b.querySelector('.meta').innerHTML = metaFor(a);
+      b.disabled = !!(a && !a.ok);
+    });
+    document.getElementById('hero-req').textContent = p.req + '.';
+  }
+  function renderRelease() {
+    var el = document.getElementById('release');
+    if (!release) { el.innerHTML = ''; return; }
+    var d = new Date(release.published_at || release.created_at);
+    el.innerHTML = '<span class="dot"></span> Updated ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  renderCards(); renderHero();
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then(function (j) { release = j; })
+    .catch(function () { releaseFailed = true; })
+    .then(function () { renderCards(); renderHero(); renderRelease(); });
+
+  /* download with clear feedback */
+  var sheet = document.getElementById('sheet'), stateEl = document.getElementById('sheet-state');
+  var lastUrl = '', timers = [];
+  function startDownload(btn) {
+    var id = btn.dataset.platform, p = P[id];
+    if (p.web) { location.href = TRY_URL; return; }
+    var f = p.files[+btn.dataset.asset || 0];
+    var a = asset(f.asset) || { url: LATEST + f.asset, size: null, ok: true };
+    if (!a.ok) return;
+    var label = btn.querySelector('.lbl'), meta = btn.querySelector('.meta');
+    var oldLabel = label.innerHTML, oldMeta = meta.innerHTML;
+    btn.setAttribute('aria-busy', 'true'); btn.disabled = true;
+    label.innerHTML = '<span class="spin"></span>'; meta.textContent = 'Preparing your download…';
+    lastUrl = a.url;
+    document.getElementById('sheet-title').textContent = 'Tune Tune for ' + p.name;
+    document.getElementById('sheet-file').textContent = f.asset;
+    document.getElementById('sheet-size').textContent = a.size ? fmtSize(a.size) : '';
+    document.getElementById('sheet-steps').innerHTML = p.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('');
+    stateEl.innerHTML = '<span class="spin"></span>Starting your download…';
+    sheet.classList.add('open');
+    timers.forEach(clearTimeout); timers = [];
+    timers.push(setTimeout(function () { location.href = a.url; }, 650));
+    timers.push(setTimeout(function () {
+      stateEl.innerHTML = '<span class="check">✓</span>Your download has started — check your Downloads folder.';
+      btn.removeAttribute('aria-busy'); btn.disabled = false; label.innerHTML = oldLabel; meta.innerHTML = oldMeta;
+    }, 1900));
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button[data-platform]');
+    if (b && !b.disabled) { e.preventDefault(); startDownload(b); }
+  });
+  document.getElementById('sheet-retry').onclick = function () { if (lastUrl) location.href = lastUrl; };
+  function close() { sheet.classList.remove('open'); }
+  document.getElementById('sheet-close').onclick = close;
+  document.getElementById('sheet-other').onclick = close;
+  sheet.addEventListener('click', function (e) { if (e.target === sheet) close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+  /* the source ladder: walk down the list until a source answers */
+  var SC = [
+    { t: 'Midnight Monsoon', hit: 1, miss: ['Not downloaded'], ok: 'Found in 0.4 s', done: 'Playing clean audio · 320 kbps' },
+    { t: 'Neon Kites (Late Night Remix)', hit: 3, miss: ['Not downloaded', 'Not on JioSaavn', 'No match'], ok: 'Found on a mirror', done: 'Playing ad-free YouTube Music audio' },
+    { t: 'Saltwater Letters', hit: 0, miss: [], ok: 'Downloaded', done: 'Playing offline — no internet needed' },
+    { t: 'A live set from 2009', hit: 4, miss: ['Not downloaded', 'Not on JioSaavn', 'No match', 'Not available'], ok: 'Last resort', done: 'Playing in the YouTube player' }
+  ];
+  var rungs = [].slice.call(document.querySelectorAll('.rung')), reqT = document.getElementById('req-t'), reqS = document.getElementById('req-s');
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches, lt = [];
+  function run(i) {
+    var s = SC[i]; lt.forEach(clearTimeout); lt = [];
+    rungs.forEach(function (r) { r.className = 'rung' + (r.classList.contains('last') ? ' last' : ''); r.querySelector('.st').textContent = ''; });
+    reqT.textContent = s.t; reqS.textContent = 'Looking for the cleanest copy…';
+    var step = still ? 0 : 520, k = 0;
+    for (var j = 0; j <= s.hit; j++) (function (j) {
+      lt.push(setTimeout(function () { var r = rungs[j]; r.classList.add('try'); r.querySelector('.st').textContent = 'Checking…'; }, k * step));
+      lt.push(setTimeout(function () {
+        var r = rungs[j]; r.classList.remove('try');
+        if (j < s.hit) { r.classList.add('miss'); r.querySelector('.st').textContent = s.miss[j] || 'Busy'; }
+        else { r.classList.add('hit'); r.querySelector('.st').textContent = s.ok; reqS.textContent = s.done; }
+      }, k * step + (still ? 0 : 380)));
+      k++;
+    })(j);
+  }
+  [].forEach.call(document.querySelectorAll('.scen button'), function (b) {
+    b.addEventListener('click', function () {
+      [].forEach.call(document.querySelectorAll('.scen button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      run(+b.dataset.s);
+    });
+  });
+  var started = false, lad = document.getElementById('ladder');
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !started) { started = true; run(0); } }); }, { threshold: .4 }).observe(lad);
+  } else run(0);
+})();
+</script>
+<script>
+/* ===================== demo videos =====================
+   To add a video later (like the Nodalis page): put the file in the media folder and fill in src below.
+   src can be an .mp4/.webm file in media/, or a YouTube link. Leave src empty to keep the section hidden.
+   tall: true for a phone-shaped (vertical) video. */
+var DEMO_VIDEOS = [
+  { label: '30-second tour', src: '', poster: 'media/share.jpg' },
+  { label: 'Full demo',      src: '', poster: 'media/share.jpg' },
+  { label: 'Phone view',     src: '', poster: 'media/disco-poster.jpg', tall: true }
+];
+(function () {
+  var vids = DEMO_VIDEOS.filter(function (v) { return v && v.src; });
+  if (!vids.length) return;
+  var sec = document.getElementById('watch'), tabs = document.getElementById('vid-tabs'), box = document.getElementById('vid-box');
+  sec.hidden = false; document.getElementById('nav-watch').hidden = false;
+  if (vids.length < 2) tabs.hidden = true;
+  function yt(u) { var m = String(u).match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? m[1] : ''; }
+  function show(i) {
+    var v = vids[i], id = yt(v.src);
+    [].forEach.call(tabs.children, function (b, k) { b.setAttribute('aria-selected', String(k === i)); });
+    box.className = 'vid-box' + (v.tall ? ' tall' : '');
+    box.innerHTML = id
+      ? '<iframe src="https://www.youtube-nocookie.com/embed/' + id + '?rel=0" title="' + v.label + '" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>'
+      : '<video controls playsinline preload="metadata"' + (v.poster ? ' poster="' + v.poster + '"' : '') + ' src="' + v.src + '" aria-label="' + v.label + '"></video>';
+  }
+  tabs.innerHTML = vids.map(function (v, i) { return '<button role="tab" aria-selected="' + (i === 0) + '">' + v.label + '</button>'; }).join('');
+  [].forEach.call(tabs.children, function (b, i) { b.addEventListener('click', function () { show(i); }); });
+  show(0);
+})();
+
+/* ===================== GIFs: load the moving versions only when they're useful ===================== */
+(function () {
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var saver = navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''));
+  var heavyOk = !still && !saver;
+  // hero: the still frame paints first, the GIF swaps in after the page has loaded
+  var hero = document.getElementById('hero-gif');
+  function heroGo() { if (!heavyOk) return; var i = new Image(); i.onload = function () { hero.src = hero.dataset.gif; }; i.src = hero.dataset.gif; }
+  if (document.readyState === 'complete') setTimeout(heroGo, 300); else addEventListener('load', function () { setTimeout(heroGo, 300); });
+
+  // the “things your app can't do” tabs
+  var tabs = [].slice.call(document.querySelectorAll('.show-tab')), img = document.getElementById('show-img'), ph = document.getElementById('show-phone');
+  var cur = 0, seen = false;
+  function pick(i, focus) {
+    cur = i; var t = tabs[i];
+    tabs.forEach(function (b, k) { b.setAttribute('aria-selected', String(k === i)); b.tabIndex = k === i ? 0 : -1; });
+    if (focus) t.focus();
+    var src = heavyOk && seen ? t.dataset.gif : t.dataset.poster;
+    ph.classList.add('swap');
+    var n = new Image(); n.onload = n.onerror = function () { img.src = src; img.alt = t.dataset.alt; ph.classList.remove('swap'); }; n.src = src;
+  }
+  tabs.forEach(function (b, i) {
+    b.addEventListener('click', function () { pick(i); });
+    b.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); pick((cur + 1) % tabs.length, true); }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); pick((cur + tabs.length - 1) % tabs.length, true); }
+    });
+  });
+  var stage = document.querySelector('.show-stage');
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (es, o) { es.forEach(function (x) { if (x.isIntersecting) { seen = true; pick(cur); o.disconnect(); } }); }, { rootMargin: '200px' }).observe(stage);
+  else { seen = true; pick(0); }
+
+  // the bill: lines are crossed out as you reach them
+  var led = document.getElementById('ledger');
+  if ('IntersectionObserver' in window && !still) new IntersectionObserver(function (es, o) { es.forEach(function (x) { if (x.isIntersecting) { led.classList.add('on'); o.disconnect(); } }); }, { threshold: .35 }).observe(led);
+  else led.classList.add('on');
+})();
+</script>
+</body>
+</html>

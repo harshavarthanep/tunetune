@@ -1,0 +1,363 @@
+{
+  "_readme": "Order every song follows: built-in free sources → the free lists in this file → the free lists in tunetune-config.json → your backupServers (one by one) → with My server on: your own server, then the tunetune-config musicServer → YouTube player. relays / saavnServers / piped / invidious = FREE public sources: ALWAYS used, no switch turns them off. Dead ones are skipped automatically, re-checked later, and only a few are asked at a time (the one that answered last goes first), so a long list costs nothing. backupServers = YOUR own servers, used only when every free source has failed. \"type\": \"relay\" = a Relay Relay server (RELAYS_ON in app.js), \"type\": \"worker\" = a Cloudflare Worker / Apps Script (WORKERS_ON in app.js). Replace XXXX with your real link; entries still containing XXXX are ignored. dailyCap = how many times one device may use it per day. Relays use {url} where the link goes: …?url={url} (encoded) or …/{url} (as is). Settings → Music Sources → Test music sources shows ✓/✗ for every route. Updated Dec 2026: removed only sources that have been offline for years; added newer community instances (some work only sometimes — that is fine, the app skips them when they fail).",
+  "relays": [
+    {
+      "name": "corsproxy.io",
+      "url": "https://corsproxy.io/?url={url}"
+    },
+    {
+      "name": "Fringe proxy",
+      "url": "https://cors-proxy.fringe.zone/{url}"
+    },
+    {
+      "name": "WhateverOrigin (www)",
+      "url": "https://www.whateverorigin.org/get?url={url}"
+    },
+    {
+      "name": "CORS.lol",
+      "url": "https://cors.lol/?url={url}"
+    },
+    {
+      "name": "Htmldriven",
+      "url": "https://cors-proxy.htmldriven.com/?url={url}"
+    },
+    {
+      "name": "hyoo",
+      "url": "https://cors.hyoo.ru/{url}"
+    },
+    {
+      "name": "corsproxy.io (plain)",
+      "url": "https://corsproxy.io/?{url}"
+    },
+    {
+      "name": "allorigins (get)",
+      "url": "https://api.allorigins.win/get?url={url}"
+    },
+    {
+      "name": "allorigins (raw)",
+      "url": "https://api.allorigins.win/raw?url={url}"
+    },
+    {
+      "name": "CORS.lol (api)",
+      "url": "https://api.cors.lol/?url={url}"
+    },
+    {
+      "name": "EveryOrigin",
+      "url": "https://everyorigin.jwvbremen.nl/get?url={url}"
+    },
+    {
+      "name": "x2u",
+      "url": "https://cors.x2u.in/{url}"
+    },
+    {
+      "name": "corsproxy.org",
+      "url": "https://corsproxy.org/?{url}"
+    },
+    {
+      "name": "sirjosh worker",
+      "url": "https://cors-get-proxy.sirjosh.workers.dev/?url={url}"
+    },
+    {
+      "name": "zimjs",
+      "url": "https://cors.zimjs.com/{url}"
+    },
+    {
+      "name": "afeld",
+      "url": "https://jsonp.afeld.me/?url={url}"
+    },
+    {
+      "name": "Hexlet AllOrigins (raw)",
+      "url": "https://allorigins.hexlet.app/raw?url={url}"
+    },
+    {
+      "name": "Hexlet AllOrigins (get)",
+      "url": "https://allorigins.hexlet.app/get?url={url}"
+    },
+    {
+      "name": "CodeTabs",
+      "url": "https://api.codetabs.com/v1/proxy/?quest={url}"
+    },
+    {
+      "name": "CORS Anywhere (Cloudflare test)",
+      "url": "https://test.cors.workers.dev/?{url}"
+    },
+    {
+      "name": "Jina reader",
+      "url": "https://r.jina.ai/{url}"
+    },
+    {
+      "name": "TechZ proxy",
+      "url": "https://proxy.techzbots1.workers.dev/?u={url}"
+    },
+    {
+      "name": "thebugging",
+      "url": "https://thebugging.com/apis/cors-proxy/?url={url}"
+    },
+    {
+      "name": "cooks.fyi",
+      "url": "https://cors-proxy.cooks.fyi/{url}"
+    },
+    {
+      "name": "zme.ink",
+      "url": "https://cors.zme.ink/{url}"
+    },
+    {
+      "name": "Corsfix",
+      "url": "https://proxy.corsfix.com/?{url}"
+    },
+    {
+      "name": "cors.eu.org",
+      "url": "https://cors.eu.org/{url}"
+    },
+    {
+      "name": "WhateverOrigin",
+      "url": "https://whateverorigin.org/get?url={url}"
+    },
+    {
+      "name": "AllOrigins (raw, alt)",
+      "url": "https://api.allorigins.win/raw?charset=UTF-8&url={url}"
+    },
+    {
+      "name": "Hexlet AllOrigins (json)",
+      "url": "https://allorigins.hexlet.app/json?url={url}"
+    },
+    {
+      "name": "CodeTabs (alt)",
+      "url": "https://api.codetabs.com/v1/proxy?quest={url}"
+    },
+    {
+      "name": "CORS.lol (path)",
+      "url": "https://cors.lol/{url}"
+    },
+    {
+      "name": "corsproxy.io (path)",
+      "url": "https://corsproxy.io/{url}"
+    },
+    {
+      "name": "WhateverOrigin (raw)",
+      "url": "https://whateverorigin.org/raw?url={url}"
+    },
+    {
+      "name": "KillCORS",
+      "url": "https://proxy.killcors.com?url={url}"
+    },
+    {
+      "name": "KillCORS (plain)",
+      "url": "https://proxy.killcors.com/?url={url}"
+    }
+  ],
+  "saavnServers": [
+    "https://saavnx.vercel.app/api",
+    "https://saavn.sumit.co/api",
+    "https://shnwazdev-jiosaavn-apii.vercel.app/api",
+    "https://jiosaavn-api-ts.vercel.app/api",
+    "https://jiosaavn-api-2-harsh-patel.vercel.app/api",
+    "https://saavn-api-sigma.vercel.app/api",
+    "https://jiosaavnapi.vercel.app",
+    "https://jio.shnwaz.dev/api",
+    "https://saavn.me",
+    "https://jiosaavn-api-privatecvc2.vercel.app",
+    "https://jiosaavn-api-codyandersan.vercel.app",
+    "https://jiosaavn-api.vercel.app",
+    "https://shnwazdevjiosaavn.vercel.app/api",
+    "https://jiosavan-api2.vercel.app/api",
+    "https://saavan-api-psi.vercel.app/api",
+    "https://saavn.dev/api",
+    "https://jiosaavn-api-privatecvc.vercel.app",
+    "https://jiosaavn-api-sumit.vercel.app/api",
+    "https://jiosaavn-api-beta.vercel.app/api",
+    "https://saavn-api-alpha.vercel.app/api",
+    "https://jiosaavn-api-ivory.vercel.app/api",
+    "https://jiosaavn-api-nine.vercel.app/api",
+    "https://jiosaavn-whollyapi.vercel.app/api",
+    "https://jiosaavn-whollyapi.vercel.app"
+  ],
+  "piped": [
+    "https://pipedapi.kavin.rocks",
+    "https://pipedapi.adminforge.de",
+    "https://api.piped.private.coffee",
+    "https://pipedapi.leptons.xyz",
+    "https://pipedapi.r4fo.com",
+    "https://pipedapi.ducks.party",
+    "https://pipedapi.reallyaweso.me",
+    "https://piped-api.privacy.com.de",
+    "https://pipedapi.nosebs.ru",
+    "https://api.piped.yt",
+    "https://pipedapi-libre.kavin.rocks",
+    "https://pipedapi.owo.si",
+    "https://piped-api.codespace.cz",
+    "https://pipedapi.darkness.services",
+    "https://pipedapi.orangenet.cc",
+    "https://pipedapi.drgns.space",
+    "https://piped-api.lunar.icu",
+    "https://pipedapi.smnz.de",
+    "https://pipedapi.palveluntarjoaja.eu",
+    "https://pipedapi.ngn.tf",
+    "https://pipedapi.osphost.fi",
+    "https://pipedapi.qdi.fi",
+    "https://piped-api.hostux.net",
+    "https://api-piped.mha.fi",
+    "https://pipedapi.colinslegacy.com",
+    "https://pipedapi.in.projectsegfau.lt",
+    "https://pipedapi.us.projectsegfau.lt",
+    "https://pipedapi.aeong.one",
+    "https://pipedapi.phoenixthrush.com"
+  ],
+  "invidious": [
+    "https://inv.nadeko.net",
+    "https://invidious.nerdvpn.de",
+    "https://yt.chocolatemoo53.com",
+    "https://invidious.tiekoetter.com",
+    "https://yewtu.be",
+    "https://invidious.f5.si",
+    "https://iv.melmac.space",
+    "https://invidious.privacyredirect.com",
+    "https://inv.tux.pizza",
+    "https://invidious.protokolla.fi",
+    "https://yt.artemislena.eu",
+    "https://invidious.lunar.icu",
+    "https://iv.ggtyler.dev",
+    "https://invidious.jing.rocks",
+    "https://invidious.privacydev.net",
+    "https://inv.in.projectsegfau.lt",
+    "https://invidious.materialio.us",
+    "https://iv.datura.network",
+    "https://invidious.perennialte.ch",
+    "https://yt.drgnz.club",
+    "https://invidious.adminforge.de",
+    "https://invidious.fdn.fr",
+    "https://invidious.flokinet.to",
+    "https://invidious.private.coffee",
+    "https://iv.nboeck.de",
+    "https://invidious.einfachzocken.eu",
+    "https://invidious.reallyaweso.me",
+    "https://inv.us.projectsegfau.lt",
+    "https://invidious.drgns.space",
+    "https://invidious.0011.lt",
+    "https://invidious.io.lol",
+    "https://inv.zzls.xyz",
+    "https://invidious.qwik.space",
+    "https://iv.nowhere.moe",
+    "https://invidious.darkness.services",
+    "https://invidious.no-logs.com",
+    "https://invidious.dhusch.de",
+    "https://inv.bp.projectsegfau.lt",
+    "https://invidious.baczek.me",
+    "https://invidious.nikkosphere.com",
+    "https://inv.perditum.com",
+    "https://zoomerville.com",
+    "https://invidious.tail5b365.ts.net",
+    "https://compilations.broquemonsieur.net",
+    "https://invidious.frontendfriendly.xyz",
+    "https://invidious.technicalvoid.dev",
+    "https://invidious.hyperreal.coffee",
+    "https://vid.selbsthilfegruppe.wtf",
+    "https://invidious.schenkel.eti.br",
+    "https://invidious.incogniweb.net",
+    "https://inv-veltrix-3.zeabur.app",
+    "https://inv-veltrix-2.zeabur.app",
+    "https://inv-veltrix.zeabur.app",
+    "https://invidious.yourdevice.ch",
+    "https://invidious.system72.dev",
+    "https://invidious.neomode.net",
+    "https://invidious.catspeed.cc",
+    "https://invidious.nogafa.org",
+    "https://anontube.lvkaszus.pl",
+    "https://invidious.nirn.quest",
+    "https://invidious.polido.pt",
+    "https://invidious.ozzy.baby",
+    "https://invi.susurrando.com",
+    "https://invidious.asir.dev",
+    "https://invidious.danii.cc",
+    "https://youtube.owacon.moe",
+    "https://not-ytb.blocus.ch",
+    "https://inv.instances.one",
+    "https://inv.makerlab.tech",
+    "https://invidious.12a.app",
+    "https://inv.thepixora.com",
+    "https://inv.everypizza.im",
+    "https://inv.stealthy.club",
+    "https://yt.fascinated.cc",
+    "https://yt.pwnwriter.xyz",
+    "https://inv.clovius.club",
+    "https://zerotube.p-e.kr",
+    "https://echostreamz.com",
+    "https://yt.floss.media",
+    "https://yt.funami.tech",
+    "https://invi.danii.cc",
+    "https://inv.citw.lgbt",
+    "https://vid.lilay.dev",
+    "https://inv.oikei.net",
+    "https://id.420129.xyz",
+    "https://yt.omada.cafe",
+    "https://yt.upgods.us",
+    "https://just4cats.tv",
+    "https://inv.n8pjl.ca",
+    "https://iv.zorby.top",
+    "https://iv.fmac.xyz",
+    "https://yt.cdaut.de",
+    "https://iv.duti.dev",
+    "https://inv.qilk.de",
+    "https://inv.vern.cc",
+    "https://yt.lsyy.cf",
+    "https://yt.owo.si",
+    "https://inv.vy.ci",
+    "https://y.com.sb"
+  ],
+  "backupServers": [
+    {
+      "name": "Relay Relay 1",
+      "url": "https://relay-relay.harshavarthan-e.workers.dev/proxy?url={url}",
+      "dailyCap": 3000,
+      "type": "relay"
+    },
+    {
+      "name": "Cloudflare 2",
+      "url": "https://tunetune.monisha-s-665.workers.dev/",
+      "dailyCap": 3000,
+      "type": "worker"
+    },
+    {
+      "name": "Cloudflare 3",
+      "url": "https://tunetune.mohammadajmal-kt.workers.dev",
+      "dailyCap": 3000,
+      "type": "worker"
+    },
+    {
+      "name": "Cloudflare 4",
+      "url": "https://tunetune.yugeshraja-ps.workers.dev/",
+      "dailyCap": 3000,
+      "type": "worker"
+    },
+    {
+      "name": "Cloudflare 5",
+      "url": "https://tunetune.wild-butterfly-9491.workers.dev/",
+      "dailyCap": 3000,
+      "type": "worker"
+    },
+    {
+      "name": "Cloudflare 6",
+      "url": "https://tunetune.XXXX.workers.dev",
+      "dailyCap": 3000,
+      "type": "worker"
+    },
+    {
+      "name": "Relay Relay 2",
+      "url": "https://relay-relay.wild-butterfly-9491.workers.dev/proxy?url={url}",
+      "dailyCap": 3000,
+      "type": "relay"
+    },
+    {
+      "name": "Cloudflare 7",
+      "url": "https://tunetune.XXXX.workers.dev",
+      "dailyCap": 3000,
+      "type": "worker"
+    },
+    {
+      "name": "Google relay",
+      "url": "https://script.google.com/macros/s/XXXX/exec?url={url}",
+      "dailyCap": 1500,
+      "type": "worker"
+    }
+  ]
+}

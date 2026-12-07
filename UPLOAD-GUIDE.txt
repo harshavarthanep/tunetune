@@ -1,0 +1,43 @@
+TUNE TUNE — UPDATE (version label stays v1.1)
+
+1) DELETE these files from your GitHub repo (they are public right now):
+   - app (org without relay woking well).js
+   - app(working testing).js
+   - tunetune-config1.json
+   - notice-test.html
+   - build/debug.keystore          <- the old public signing key
+
+2) UPLOAD these files, keeping the same folders (replace the old ones):
+   .github/workflows/build-apps.yml
+   BUILD.md
+   app.js
+   desktop/lyrics-preload.js   (new)
+   desktop/lyrics.html         (new)
+   desktop/main.js
+   desktop/preload.js
+   desktop/server.js
+   download.html
+   manifest.webmanifest
+   package.json
+   scripts/android-setup.js
+   styles.css
+   sw.js
+   tunetune-sources.json
+   Not changed (don't re-upload): index.html, relay-notice.js, tunetune-config.json, icons, media, relays.
+
+3) ADD YOUR PRIVATE ANDROID KEY (one time) — repo → Settings → Secrets and variables → Actions → New repository secret:
+   ANDROID_KEYSTORE_BASE64   = whole contents of ANDROID_KEYSTORE_BASE64.txt (from the private key kit)
+   ANDROID_KEYSTORE_PASSWORD = contents of ANDROID_KEYSTORE_PASSWORD.txt
+   ANDROID_KEY_ALIAS         = tunetune
+   ANDROID_KEY_PASSWORD      = contents of ANDROID_KEY_PASSWORD.txt
+   Keep the key kit somewhere safe and private. Never upload it to the repo.
+
+4) BUILD: repo → Actions → Build apps → Run workflow (about 15–25 min).
+
+5) ANDROID USERS: because the signing key changed, uninstall the old Tune Tune app once, then install the new APK.
+   (Downloads inside the old app are removed with it.) Future updates install over it normally.
+
+OPTIONAL — Discord status on desktop:
+   discord.com/developers/applications → New Application (name it "Tune Tune") → copy the Application ID →
+   add  "discordAppId": "YOUR_ID"  to tunetune-config.json → run the build again.
+   Then Settings → Extras & Fun → "Show in Discord status".
