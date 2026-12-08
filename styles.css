@@ -2223,7 +2223,8 @@ body:has(.ttx-ov.open) #sheet.open{z-index:190}
 .ttx-big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;flex:none;height:50px;font-size:17px;margin-top:10px}.ttx-big .ic{width:20px;height:20px}
 .ttx-e{font-size:22px;line-height:1}
 /* centered card overlays (QR, dedication) */
-.ttx-qrv,.ttx-dedv{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);align-items:center;justify-content:center;overflow-y:auto}
+.ttx-qrv,.ttx-dedv{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);align-items:center;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.ttx-qrv .ttx-card,.ttx-dedv .ttx-card{flex:none}
 .ttx-card{position:relative;width:100%;max-width:420px;margin:auto;background:var(--grp);border-radius:22px;padding:22px 20px 20px;display:flex;flex-direction:column;align-items:center;box-shadow:var(--shadow);transform:translateY(16px) scale(.98);transition:transform .3s cubic-bezier(.2,.9,.3,1)}
 .ttx-ov.open .ttx-card{transform:none}
 .ttx-card>.ttx-x{position:absolute;top:12px;right:12px}
@@ -2251,7 +2252,7 @@ body:has(.ttx-ov.open) #sheet.open{z-index:190}
 .ttx-wx .wx-t{flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer}.ttx-wx .wx-t b{font-size:16px}.ttx-wx .wx-t span{font-size:13px;color:var(--text2)}
 .ttx-wx .fb{flex:none;height:36px;padding:0 14px;display:inline-flex;align-items:center;gap:4px;font-size:15px}.ttx-wx .fb .ic{width:16px;height:16px}
 /* background sounds */
-.ttx-ambl{display:flex;flex-direction:column;gap:8px;max-height:min(56vh,460px);overflow-y:auto;margin:0 -4px;padding:0 4px}
+.ttx-ambl{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:96px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin:0 -4px;padding:0 4px}
 .ttx-ambr{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:14px;background:var(--fill)}
 .ttx-ambr.on{background:color-mix(in srgb,var(--accent) 18%,transparent)}
 .ttx-ambb{flex:0 0 46%;display:flex;align-items:center;gap:8px;text-align:left;font-weight:600;font-size:15px;min-height:40px}
@@ -2333,3 +2334,36 @@ body.has-track #ttx-pqbar{bottom:calc(var(--tab-h) + var(--mini-h) + var(--sab) 
 @media (orientation:landscape) and (max-height:520px){.ttx-ring{width:110px}.ttx-gbody{gap:8px}.ttx-opt{min-height:48px}.ttx-rbtns{margin-top:18px}.ttx-bbtns{margin-top:16px}.ttx-fc{min-height:150px}}
 @media (prefers-reduced-motion:reduce){.ttx-ring.on,.ttx-ring.on .ttx-eqv i{animation:none}}
 .still .ttx-ring.on,.still .ttx-ring.on .ttx-eqv i{animation:none}
+
+/* Extras sheets: the buttons always stay on screen (landscape phones, small screens, big text) */
+.sg.ttx-form{display:flex;flex-direction:column}
+.sg.ttx-form>*{flex-shrink:0}
+.sg.ttx-form>.ttx-ambl{flex-shrink:1}
+.ttx-ambr{min-width:0}.ttx-ambb{min-width:0}.ttx-ambb span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg.ttx-form>.fbtns{position:sticky;bottom:-16px;z-index:2;flex:none;margin:12px -18px -16px;padding:10px 18px 16px;background:var(--sheet);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+.sg.ttx-amb{overflow:hidden}
+.sg.ttx-amb>.fbtns{position:static;margin:12px 0 0;padding:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.ttx-hchips{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -18px!important;padding:0 18px 2px!important}
+.ttx-hchips::-webkit-scrollbar{display:none}.ttx-hchips .chip{flex:none;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+.ttx-left{text-align:left;margin-top:12px}
+@media (max-height:520px){
+  .sg.ttx-amb .fsub{display:none}
+  .ttx-ambr{padding:3px 8px}.ttx-ambb{min-height:34px}
+  .sg.ttx-al .fsub,.sg.ttx-ded .fsub{margin:8px 0 6px}
+  .ttx-time{height:50px;font-size:28px}
+  .ttx-dt{margin-bottom:6px}.ttx-ta{height:64px}
+  .ttx-dart{width:min(30vh,140px)}.ttx-dmsg{margin:8px 0 4px;font-size:16px}
+}
+@media (max-height:520px) and (min-width:560px){.ttx-ambl{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start}}
+@media (max-height:520px) and (orientation:landscape){
+  .ttx-card{padding:14px 18px;max-width:560px}
+  .ttx-qrv .ttx-card{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"qr h" "qr s" "qr r" "qr x";column-gap:18px;align-items:center;text-align:left}
+  .ttx-qrv .ttx-h{grid-area:h;text-align:left;padding:0 34px 0 0}.ttx-qrv .ttx-small{grid-area:s;text-align:left}
+  .ttx-qrv .ttx-qrbox{grid-area:qr;margin:0}.ttx-qrv .ttx-row{grid-area:r;margin-top:6px}.ttx-qrv .ttx-row+.ttx-row{grid-area:x}
+  .ttx-dedv .ttx-card{display:grid;grid-template-columns:auto 1fr;column-gap:16px;text-align:left}
+  .ttx-dedv .ttx-dlabel{grid-column:1/-1;margin:0 36px 8px 0;text-align:left}
+  .ttx-dedv .ttx-dart{grid-row:2/span 6;align-self:start}
+  .ttx-dedv .ttx-dtitle,.ttx-dedv .ttx-dsub,.ttx-dedv .ttx-dmsg,.ttx-dedv .ttx-dfrom{text-align:left;margin-top:0}
+  .ttx-dedv .ttx-big{height:42px;margin-top:6px}
+}
+@media (max-height:520px) and (min-width:560px){.ttx-ambb{flex-basis:56%}.ttx-ambv{min-width:60px}}

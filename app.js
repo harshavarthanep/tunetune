@@ -3762,6 +3762,7 @@ const Together = {
   },
   async start(again) {
     const P = Player; if (!P.cur) return toast('Play something first');
+    if (!nameFirst()) return;
     const list = P.queue.slice(P.i, P.i + 40).filter(t => t && t.source !== 'local' && !t.live && !t.yv);
     if (!list.length || list[0].id !== P.cur.id) return toast('Songs from this device can’t be shared — pick one from search');
     const topic = this.room && this.room.role === 'host' && this.room.topic ? this.room.topic : (this.liveOk() ? 'tt-' + uid().replace(/-/g, '').slice(0, 20) : '');
@@ -4126,7 +4127,7 @@ function closeSheet() {
   const s = $('#sheet'); s.classList.remove('open'); sheetOpen = false;
   if (askRes) { const r = askRes; askRes = null; r(null); }
   setTimeout(() => { if (!sheetOpen) s.innerHTML = ''; }, 420);
-  if (needName && !S.nameSkip && !String(S.settings.name || '').trim()) setTimeout(() => { if (!sheetOpen && !S.nameSkip && !String(S.settings.name || '').trim()) nameSheet(true); }, 450);
+  if (needName && !String(S.settings.name || '').trim()) setTimeout(() => { if (!sheetOpen && !String(S.settings.name || '').trim()) nameSheet(true); }, 450);
 }
 function actionSheet({ head = '', acts = [], cancel = 'Cancel', group = false }) {
   let list = acts.filter(Boolean);
@@ -4643,9 +4644,9 @@ let needName = false;
 function nameSheet(first) {
   needName = !!first;
   openSheet(`<div class="sg form nm"><b class="ft">${first ? 'What should we call you?' : 'Your name'}</b>
-    <p class="fsub">Your first name — for your greeting and the mixes made for you. You can change it any time in Settings.</p>
+    <p class="fsub">Your first name — friends see it when you share songs with them, and it’s used for your greeting. You can change it any time in Settings.</p>
     <input class="tin" id="nmin" maxlength="30" value="${esc(S.settings.name || '')}" placeholder="Your name" autocomplete="given-name" autocapitalize="words" spellcheck="false">
-    <div class="fbtns">${first ? '<button class="fb" data-a="nmskip">Skip</button>' : '<button class="fb" data-a="sclose">Cancel</button>'}<button class="fb pri" data-a="nmsave" id="nmbtn" ${String(S.settings.name || '').trim() ? '' : 'disabled'}>${first ? 'Continue' : 'Save'}</button></div></div>`);
+    <div class="fbtns">${first ? '' : '<button class="fb" data-a="sclose">Cancel</button>'}<button class="fb pri" data-a="nmsave" id="nmbtn" ${String(S.settings.name || '').trim() ? '' : 'disabled'}>${first ? 'Continue' : 'Save'}</button></div></div>`);
   setTimeout(() => { const i = $('#nmin'); if (i) i.focus(); }, 380);
 }
 function askName(first) { nameSheet(first); }
@@ -4831,7 +4832,7 @@ const Offline = {
       if (!blob || blob.size < 5000) return;
       await DB.put('c:' + t.id, blob);
       S.cached = (S.cached || []).filter(x => x.id !== t.id); S.cached.unshift({ ...clean(t), at: Date.now(), size: blob.size });
-      while (S.cached.length > this.max()) { const old = S.cached.pop(); if (DB.del) DB.del('c:' + old.id).catch(() => { }); }
+      while (S.cached.filter(x => !x.alarm).length > this.max()) { let j = S.cached.length - 1; while (j > 0 && S.cached[j].alarm) j--; const old = S.cached.splice(j, 1)[0]; if (old && DB.del) DB.del('c:' + old.id).catch(() => { }); }
       save(); UI.dlMark();
     } catch (e) { } finally { this.busy = false; }
   },
@@ -5102,7 +5103,14 @@ async function unpackStr(x) {
   return new TextDecoder().decode(b);
 }
 const SHARE_KEYS = [['source', 's'], ['id', 'i'], ['sid', 'y'], ['ytId', 'v'], ['title', 't'], ['artist', 'a'], ['album', 'l'], ['duration', 'd'], ['enc', 'e'], ['hq', 'h'], ['url', 'u'], ['art', 'r'], ['artLarge', 'R'], ['podId', 'p']];
+// shared links carry your name so friends know who sent them — ask for it first if it's missing
+function nameFirst() {
+  if (String(S.settings.name || '').trim()) return true;
+  closeSheet(); setTimeout(() => { nameSheet(true); toast('Add your name first — friends see who shared it'); }, 420);
+  return false;
+}
 async function sharePlaylist(name, tracks) {
+  if (!nameFirst()) return;
   const list = tracks.filter(t => t && t.source !== 'local' && !t.live).slice(0, 200);
   if (!list.length) return toast('Nothing shareable in this playlist');
   const data = { n: name, b: (S.settings.name || '').trim(), t: list.map(t => { const o = {}; SHARE_KEYS.forEach(([k, s2]) => { const v = t[k]; if (v === undefined || v === '' || v === false || v === 0) return; if ((k === 'art' || k === 'artLarge') && String(v).startsWith('data:')) return; o[s2] = v; }); return o; }) };
@@ -5882,14 +5890,14 @@ const smixSongs = q => cached('smix:' + q.toLowerCase(), 18e5, async () => {
 });
 function renderSearchMix(e, tok) {
   const title = `${titleCase(e.q)} Mix`;
+  e.src = 'smix:' + normQ(e.q); e.title = title;
   setTimeout(() => fill('#pg', tok, smixSongs(e.q), L => {
     if (!L.length) return emptyState({ icon: 'music', t: 'No songs found', d: 'Try a different search.' });
-    e.tracks = L; const k = reg(L, { from: title });
+    e.tracks = L; const k = reg(L, { from: title }); setTimeout(saveBtnSync);
     if (!SMIX_ART.get(normQ(e.q))?.length) SMIX_ART.set(normQ(e.q), [...new Set(L.map(t => t.artLarge || t.art).filter(u => /^https?:/.test(u || '')))].slice(0, 4));
-    return collHead(title, L, k, { sub: `${plural(L.length, 'song')} · made from your search` }) +
-      `<div class="ch-btns smix-save"><button class="pill" data-a="smixsave">${I.plus}Save as playlist</button></div>` + rowsHTML(L, k, { dur: true });
+    return collHead(title, L, k, { sub: `${plural(L.length, 'song')} · made from your search` }) + rowsHTML(L, k, { dur: true });
   }));
-  return header(title, { noLarge: true, right: pinBtn({ type: 'smix', q: e.q }) }) + '<div id="pg"><div class="spin"></div></div>';
+  return header(title, { noLarge: true, right: pinBtn({ type: 'smix', q: e.q }) + saveBtn(e.src, title, e.tracks) }) + '<div id="pg"><div class="spin"></div></div>';
 }
 function renderMixPage(e, tok) {
   const m = Mixes.get(e.id);
@@ -5991,6 +5999,22 @@ function karaokeToggle() {
   UI.state(); UI.karaoke();
 }
 /* ================= Songs tab — music only, like the Podcasts tab ================= */
+// Songs / Podcasts search: the query and its results are kept on the page, so Back brings them straight back
+function keepSearch(inp, box, run, rest) {
+  const e = cv(); if (!e) return () => { };
+  const keysOk = h => [...h.matchAll(/data-l="(l\d+)"/g)].every(m => REG.has(m[1])) && [...h.matchAll(/data-c="(c\d+)"/g)].every(m => REGC.has(m[1]));
+  if (e.sq) {
+    inp.value = e.sq;
+    if (e.sres && e.sresQ === e.sq.trim() && keysOk(e.sres)) {
+      rest(); box.innerHTML = e.sres; revealImgs && revealImgs();
+      const v = $('#view'), y = e.sy || 0; if (v && y) requestAnimationFrame(() => { v.scrollTop = y; });
+    } else run();
+  }
+  const v = $('#view'), onScroll = () => { if (cv() === e && inp.value.trim()) e.sy = v.scrollTop; };
+  if (v) { v.addEventListener('scroll', onScroll, { passive: true }); const off = () => v.removeEventListener('scroll', onScroll); setTimeout(() => { const chk = setInterval(() => { if (!document.body.contains(inp)) { off(); clearInterval(chk); } }, 2000); }); }
+  inp.addEventListener('input', () => { e.sq = inp.value; if (!inp.value.trim()) { e.sres = ''; e.sy = 0; } });
+  return (q, html) => { e.sq = inp.value; e.sresQ = q; e.sres = html; };
+}
 function songSearchWire(tok) {
   const inp = $('#sgq'), box = $('#sgres'); if (!inp || !box) return;
   let tmr = 0, seq = 0;
@@ -6018,8 +6042,9 @@ function songSearchWire(tok) {
     if (!plFirst) h += plSec;
     const pred = $('#sgpred') ? $('#sgpred').outerHTML : '<div class="chips pg" id="sgpred"></div>';
     box.innerHTML = pred + (h || emptyState({ icon: 'music', t: 'Nothing found', d: 'Try another song or artist name.' }));
-    revealImgs && revealImgs();
+    revealImgs && revealImgs(); remember(q, box.innerHTML);
   };
+  const remember = keepSearch(inp, box, run, rest);
   inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(run, 280); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tmr); run(); } });
 }
@@ -6069,8 +6094,9 @@ function podSearchWire(tok) {
     if (eps.length) { const L = eps.slice(0, 20); h += sec('Episodes', rowsHTML(L, reg(L, { from: `“${q}”` }), { show: true })); }
     if (arts.length) h += sec('Artists', `<div class="hs">${arts.filter(x => x.kind === 'artist').slice(0, 12).map(collCard).join('')}</div>`);
     box.innerHTML = h || emptyState({ icon: 'mic', t: 'Nothing found', d: 'Try another show or episode name.' });
-    box.querySelectorAll('.sec').forEach(s => { s.style.display = ''; }); revealImgs && revealImgs();
+    box.querySelectorAll('.sec').forEach(s => { s.style.display = ''; }); revealImgs && revealImgs(); remember(q, box.innerHTML);
   };
+  const remember = keepSearch(inp, box, run, rest);
   inp.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(run, 300); });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tmr); run(); } });
 }
@@ -7414,7 +7440,6 @@ const Actions = {
     if (first) Notify.offer(1800);
     else { const p = Tour.pageOf(cv()); if (p) Tour.onPage(p); }
   },
-  nmskip() { needName = false; S.nameSkip = 1; save(); closeSheet(); toast('No problem — add your name any time in Settings'); },
   noinstall() { S.noInstall = 1; save(); softRender(); },
   eqreset() { Object.assign(S.settings, { eq: PRESETS.Flat.slice(), eqPreset: 'Flat', eqPre: 0, eqBass: 0, eqTreble: 0, eqLoud: false, eqWidth: 1, eqBoost: 0 }); save(); Player.applyEq(); setHTML($('#eqbox'), eqInner()); toast('Equalizer reset'); },
   drivex() { const d = $('#drive'); if (!d) return; clearInterval(d._clock); try { d._lock && d._lock.release(); } catch (e) { } d.classList.remove('on'); setTimeout(() => d.remove(), 300); },
@@ -7844,7 +7869,7 @@ function init() {
   setTimeout(() => Health.recheck(true).catch(() => { }), 12000);   // once per start: re-test every route that was down
   Notify.detect().then(() => { if (S.settings.langs && String(S.settings.name || '').trim()) Notify.offer(3500); if (Notify.webOk) Notify.stamp(); });
   if (!S.settings.langs) setTimeout(() => { if (!S.settings.langs && !sheetOpen) langPicker(true); }, 600);
-  else if (!S.nameSkip && !String(S.settings.name || '').trim()) setTimeout(() => { if (!String(S.settings.name || '').trim()) { if (sheetOpen) needName = true; else nameSheet(true); } }, /[?&](play|pl|share|text|url)=/.test(location.search) ? 6000 : 1500);
+  else if (!String(S.settings.name || '').trim()) setTimeout(() => { if (!String(S.settings.name || '').trim()) { if (sheetOpen) needName = true; else nameSheet(true); } }, /[?&](play|pl|share|text|url)=/.test(location.search) ? 6000 : 1500);
   Server.detect().then(ok => { if (!DIRECT() && (S.settings.ytPlayer || S.settings.engine === 'player')) setTimeout(() => Embed.ensure().catch(() => { }), 2500); if (ok) { IT.ok = null; softRender(); } });
   if (IS_IOS) document.addEventListener('touchend', unlockAudio, { once: true, capture: true });
   if ('serviceWorker' in navigator && !NATIVE && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -8397,11 +8422,12 @@ Object.assign(Actions, {
   const Ded = {
     async sheet(t) {
       if (!playable(t)) return toast('Pick a song from search to dedicate it');
+      if (!nameFirst()) return;
       const here = Player.cur && Player.cur.id === t.id ? Math.floor(+Player.pos() || 0) : 0;
       const ch = await Chorus.timeOf(t, 2500);
       this.t = t; this.pick = ch != null ? Math.floor(ch) : here;
       const opt = (v, l) => `<button class="chip ${v === this.pick ? 'on' : ''}" data-a="ttxdedat" data-v="${v}">${l}</button>`;
-      openSheet(`<div class="sg form ttx-ded"><b class="ft">Dedicate this song 💌</b>
+      openSheet(`<div class="sg form ttx-ded ttx-form"><b class="ft">Dedicate this song 💌</b>
         <div class="ttx-dt"><img src="${esc(artOf(t))}" alt=""><div><b>${esc(t.title)}</b><span>${esc(t.artist || '')}</span></div></div>
         <input class="tin" id="ttx-dto" maxlength="30" placeholder="For (their name — optional)" autocomplete="off" autocapitalize="words">
         <textarea class="tin ttx-ta" id="ttx-dmsg" maxlength="220" placeholder="Your message — “This one always reminds me of you…”"></textarea>
@@ -8559,7 +8585,8 @@ Object.assign(Actions, {
       <b class="ttx-h">${esc(title)}</b><p class="ttx-small">${esc(sub)}</p><div class="ttx-qrbox" id="ttx-qrbox"></div>${extra}
       <div class="ttx-row"><button class="fb" data-a="ttxqrcopy">${I.copy}Copy link</button></div></div>`);
     X.qrText = text;
-    const sz = Math.max(200, Math.min(320, Math.floor(Math.min(innerWidth, innerHeight) * 0.62)));
+    const land = innerHeight < 520 && innerWidth > innerHeight;
+    const sz = Math.max(150, Math.min(320, Math.floor(land ? innerHeight - 130 : Math.min(innerWidth * 0.62, innerHeight - 260))));
     qrInto(o.querySelector('#ttx-qrbox'), text, sz);
   }
   let jsqr = null;
@@ -8622,6 +8649,7 @@ Object.assign(Actions, {
       ] });
     },
     invite() {
+      if (!nameFirst()) return;
       const url = `${appBase()}?pq=${enc(myName() || 'the host')}`;
       qrModal('Join the Party Queue', 'Scan with any phone camera — it opens Tune Tune in the browser', url);
     },
@@ -8662,6 +8690,7 @@ Object.assign(Actions, {
     },
     async send(page = 0) {
       if (!this.basket.length) return this.join(this.guest.h);
+      if (!nameFirst()) return;
       const pages = Math.ceil(this.basket.length / 3); page = Math.min(page, pages - 1);
       const part = this.basket.slice(page * 3, page * 3 + 3);
       const code = await packStr(JSON.stringify({ b: myName() || 'a friend', t: part }));
@@ -8749,6 +8778,7 @@ Object.assign(Actions, {
         <button class="fb ttx-big" data-a="ttxgsongs">${I.play}Play these songs</button></div>`;
     },
     async share() {
+      if (!nameFirst()) return;
       const data = { b: myName(), sc: this.score, r: this.rounds.map(r => ({ t: packSmall(r.t), o: r.o, a: r.a, c: r.c == null ? null : Math.round(r.c) })) };
       const url = `${appBase()}?gts=${await packStr(JSON.stringify(data))}`;
       shareOut({ title: 'Guess the Song — beat my score!', text: `🎧 I scored ${this.score.toLocaleString()} on Guess the Song in Tune Tune. Same songs — can you beat me?`, url }, 'Challenge link copied');
@@ -8887,11 +8917,43 @@ Object.assign(Actions, {
     ctx: null, master: null, live: {}, bufs: {},
     level(k) { const v = (S.ambLv || {})[k]; return v == null ? 0.5 : +v; },
     ensure() {
-      if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => { }); return true; }
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return false;
-      try { if (navigator.audioSession && navigator.audioSession.type === 'auto') navigator.audioSession.type = 'playback'; } catch (e) { }
-      this.ctx = new C(); this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(this.ctx.destination);
+      // iPhone: "playback" keeps these sounds playing in Silent mode, like the music
+      try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { }
+      if (!this.ctx || this.ctx.state === 'closed') {
+        try { this.ctx = new C({ latencyHint: 'playback' }); } catch (e) { this.ctx = new C(); }
+        this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(this.ctx.destination);
+        this.ctx.onstatechange = () => this.ui();
+        if (!this.wired) {
+          this.wired = true;
+          // iPhone pauses web audio after calls, Siri or locking — pick it back up on the next touch or return
+          const wake = () => { if (this.count() && this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => { }); };
+          document.addEventListener('touchend', wake, { passive: true }); document.addEventListener('click', wake, true);
+          document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+        }
+      }
+      if (this.ctx.state !== 'running') { try { this.ctx.resume().catch(() => { }); } catch (e) { } }
+      // unlock: a silent blip inside the tap (older iPhones need this before any sound plays)
+      try { const b = this.ctx.createBuffer(1, 1, 22050), u = this.ctx.createBufferSource(); u.buffer = b; u.connect(this.ctx.destination); u.start(0); } catch (e) { }
       return true;
+    },
+    // if this device won't run web audio, play the same sound through a plain audio element instead
+    wav(buf) {
+      const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+      const W = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+      W(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); W(8, 'WAVE'); W(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+      out.setUint32(24, sr, true); out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); W(36, 'data'); out.setUint32(40, n * ch * 2, true);
+      const data = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
+      let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+      return new Blob([out], { type: 'audio/wav' });
+    },
+    elFallback(k) {
+      const L = this.live[k]; if (!L || L.el || !this.ctx) return;
+      try {
+        const url = URL.createObjectURL(this.wav(this.make(k))), el = new Audio(url);
+        el.loop = true; el.volume = Math.min(1, this.level(k) * (k === 'white' ? 0.5 : 1)); el.setAttribute('playsinline', '');
+        el.play().then(() => { L.el = el; L.url = url; }).catch(() => { URL.revokeObjectURL(url); toast('Tap the sound again to start it'); });
+      } catch (e) { }
     },
     noise(n, kind) {
       const d = new Float32Array(n); let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
@@ -8956,18 +9018,21 @@ Object.assign(Actions, {
       src.start(0, Math.random() * Math.max(0, src.buffer.duration - 1));
       g.gain.setTargetAtTime(this.level(k) * (k === 'white' ? 0.5 : 1), c.currentTime, 0.6);
       this.live[k] = { g, nodes };
+      // still not running a moment later (some iPhones) → use the audio-element version, as long as no song is playing
+      setTimeout(() => { if (this.live[k] && this.ctx && this.ctx.state !== 'running') { this.ctx.resume().catch(() => { }); setTimeout(() => { if (this.live[k] && this.ctx.state !== 'running') { if (!curPlaying()) this.elFallback(k); else toast('Background sounds are waiting — pause the music for a second, then try again'); } }, 500); } }, 700);
     },
     stop(k) {
       const L = this.live[k]; if (!L) return; delete this.live[k];
+      if (L.el) { try { L.el.pause(); L.el.removeAttribute('src'); URL.revokeObjectURL(L.url); } catch (e) { } }
       try { L.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); } catch (e) { }
       setTimeout(() => { L.nodes.forEach(n => { try { n.stop(); } catch (e) { } }); try { L.g.disconnect(); } catch (e) { } }, 1400);
     },
     stopAll() { Object.keys(this.live).forEach(k => this.stop(k)); this.ui(); },
     toggle(k) { if (this.live[k]) this.stop(k); else this.start(k); buzz(); this.ui(); },
-    setLevel(k, v) { S.ambLv = S.ambLv || {}; S.ambLv[k] = v; save2(); const L = this.live[k]; if (L) try { L.g.gain.setTargetAtTime(v * (k === 'white' ? 0.5 : 1), this.ctx.currentTime, 0.1); } catch (e) { } },
+    setLevel(k, v) { S.ambLv = S.ambLv || {}; S.ambLv[k] = v; save2(); const L = this.live[k]; if (L) { try { L.g.gain.setTargetAtTime(v * (k === 'white' ? 0.5 : 1), this.ctx.currentTime, 0.1); } catch (e) { } if (L.el) L.el.volume = Math.min(1, v * (k === 'white' ? 0.5 : 1)); } },
     count() { return Object.keys(this.live).length; },
     sheet() {
-      openSheet(`<div class="sg form ttx-amb"><b class="ft">Background sounds</b><p class="fsub">Mix gentle sounds under your music — or play them on their own for sleep and focus. Made on your device, no data used.</p>
+      openSheet(`<div class="sg form ttx-amb ttx-form"><b class="ft">Background sounds</b><p class="fsub">Mix gentle sounds under your music — or play them on their own for sleep and focus. Made on your device, no data used.${IS_IOS && !navigator.audioSession ? ' No sound? Turn off Silent mode on your iPhone.' : ''}</p>
         <div class="ttx-ambl">${AMB.map(([k, l, e]) => `<div class="ttx-ambr" data-k="${k}"><button class="ttx-ambb" data-a="ttxambt" data-k="${k}" aria-pressed="false"><span class="ttx-e">${e}</span><span>${l}</span></button><input type="range" class="ttx-ambv" data-k="${k}" min="0" max="100" value="${Math.round(this.level(k) * 100)}" aria-label="${l} volume"></div>`).join('')}</div>
         <div class="fbtns"><button class="fb" data-a="ttxambstop">Stop all</button><button class="fb pri" data-a="sclose">Done</button></div></div>`);
       this.ui();
@@ -8978,7 +9043,74 @@ Object.assign(Actions, {
   /* =====================================================================
      Music alarm & Bedside mode
      ===================================================================== */
-  const ALARM_SRC = [['liked', 'My favorites'], ['mood:Feel good', 'Feel good'], ['mood:Devotional', 'Devotional'], ['mood:Chill', 'Gentle & chill'], ['last', 'What I played last']];
+  const ALARM_SRC = [['liked', 'My favorites'], ['mood:Feel good', 'Feel good'], ['mood:Devotional', 'Devotional'], ['mood:Chill', 'Gentle & chill'], ['mood:Workout', 'Energetic'], ['last', 'What I played last']];
+  const alarmMixes = () => { try { return Stats.artists(8).filter(a => a && a.seed && (a.seed.source === 'saavn' || ytIdOf(a.seed))).slice(0, 6); } catch (e) { return []; } };
+  const alarmLabel = src => {
+    const s0 = ALARM_SRC.find(x => x[0] === src); if (s0) return s0[1];
+    if (/^pl:/.test(src)) { const p = (S.playlists || []).find(x => x.id === src.slice(3)); return p ? p.name : 'A playlist'; }
+    if (/^mix:/.test(src)) return src.slice(4) + ' Mix';
+    return 'My favorites';
+  };
+  const okTrack = t => !!(t && t.id && t.title && !t.live && t.source !== 'podcast');
+  // songs from the chosen source (playlists can hold songs from this device too)
+  async function alarmTracks(src, net = true) {
+    if (src === 'liked') return shuffleArr((S.liked || []).filter(okTrack));
+    if (/^pl:/.test(src)) { const p = (S.playlists || []).find(x => x.id === src.slice(3)); return p ? shuffleArr(p.tracks.filter(okTrack)) : []; }
+    if (/^mix:/.test(src) && net) { const a = alarmMixes().find(x => x.name === src.slice(4)); if (a) { try { return (await Promise.race([mixTracks(a.seed), sleep(15000).then(() => [])])) || []; } catch (e) { } } return []; }
+    if (src === 'last') return (S.history || []).filter(okTrack).slice(0, 30);
+    return [];
+  }
+  /* A few alarm songs are saved on the device, so the alarm still plays with no internet. */
+  const APack = {
+    busy: false,
+    list() { return [...(S.cached || []).filter(x => x.alarm), ...(S.downloads || []).filter(x => x.alarmDl)]; },
+    offlineAll() {
+      const seen = new Set(), out = [];
+      [...this.list(), ...(S.downloads || []), ...(S.cached || [])].forEach(t => { if (okTrack(t) && !seen.has(t.id) && (isDl(t.id) || Offline.has(t.id))) { seen.add(t.id); out.push(t); } });
+      return out;
+    },
+    async fill(src) {
+      if (this.busy || !navigator.onLine) return; this.busy = true;
+      try {
+        let cands = await alarmTracks(src);
+        if (!cands.length || /^mood:/.test(src)) { try { cands = cands.concat(Stats.top(20).map(p => p.t)); } catch (e) { } cands = cands.concat(S.liked || []); }
+        cands = cands.filter(t => okTrack(t) && t.source !== 'local');
+        // songs already saved for an old alarm stop being "alarm songs" (they stay as normal offline songs)
+        const want = new Set(cands.map(t => t.id));
+        (S.cached || []).forEach(x => { if (x.alarm && !want.has(x.id)) x.alarm = 0; });
+        let have = (S.cached || []).filter(x => x.alarm).length + cands.filter(t => isDl(t.id)).slice(0, 3).length;
+        for (const t of cands) {
+          if (have >= 3) break;
+          if (isDl(t.id)) continue;
+          const c = (S.cached || []).find(x => x.id === t.id);
+          if (c) { if (!c.alarm) { c.alarm = 1; have++; } continue; }
+          if (!['saavn', 'audius', 'yt'].includes(t.source)) continue;
+          try {
+            const s2 = await mediaSource(t); if (!s2 || !s2.url || /googlevideo|\/api\/stream/.test(s2.url)) continue;
+            const blob = await Promise.race([fetchMediaAny(s2.url, s2.mime), sleep(60000).then(() => null)]);
+            if (!blob || blob.size < 5000) continue;
+            await DB.put('c:' + t.id, blob);
+            S.cached = (S.cached || []).filter(x => x.id !== t.id); S.cached.unshift({ ...clean(t), at: Date.now(), size: blob.size, alarm: 1 }); have++;
+            save2(); try { UI.dlMark(); } catch (e) { }
+          } catch (e) { }
+        }
+        save2();
+      } finally { this.busy = false; }
+    },
+  };
+  /* last resort: a gentle chime made on the device, so the alarm is never silent */
+  const Chime = {
+    t: null,
+    start() {
+      if (!Amb.ensure()) return; const c = Amb.ctx; this.stop();
+      const notes = [659.25, 783.99, 987.77, 1318.5], ring = () => {
+        notes.forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), at = c.currentTime + i * 0.28; o.type = 'sine'; o.frequency.value = f;
+          g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.28, at + 0.02); g.gain.exponentialRampToValueAtTime(0.001, at + 1.6); o.connect(g); g.connect(Amb.master); o.start(at); o.stop(at + 1.7); });
+      };
+      ring(); this.t = setInterval(ring, 3200);
+    },
+    stop() { clearInterval(this.t); this.t = null; },
+  };
   const Alarm = {
     ringing: false, fadeT: null,
     nextAt(h, m) { const d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now() + 5000) d.setDate(d.getDate() + 1); return d.getTime(); },
@@ -8992,14 +9124,18 @@ Object.assign(Actions, {
       const a = S.alarm || { h: 7, m: 0, daily: true, src: 'liked', fade: 60, on: false };
       this.draft = { ...a };
       const chip = (g, v, l, cur) => `<button class="chip ${String(cur) === String(v) ? 'on' : ''}" data-a="ttxalpick" data-g="${g}" data-v="${esc(String(v))}">${esc(l)}</button>`;
-      openSheet(`<div class="sg form ttx-al"><b class="ft">Music Alarm ⏰</b><p class="fsub">${esc(this.note())}</p>
+      openSheet(`<div class="sg form ttx-al ttx-form"><b class="ft">Music Alarm ⏰</b><p class="fsub">${esc(this.note())}</p>
         <input type="time" class="tin ttx-time" id="ttx-alt" value="${String(a.h).padStart(2, '0')}:${String(a.m).padStart(2, '0')}" aria-label="Alarm time">
         <p class="fsub">Wake up to</p><div class="chips" data-g="src">${ALARM_SRC.map(([v, l]) => chip('src', v, l, a.src)).join('')}</div>
+        ${(S.playlists || []).length ? `<p class="fsub">…or one of your playlists</p><div class="chips ttx-hchips" data-g="src">${S.playlists.slice(0, 40).map(p => chip('src', 'pl:' + p.id, p.name, a.src)).join('')}</div>` : ''}
+        ${alarmMixes().length ? `<p class="fsub">…or a mix made for you</p><div class="chips ttx-hchips" data-g="src">${alarmMixes().map(m => chip('src', 'mix:' + m.name, m.name + ' Mix', a.src)).join('')}</div>` : ''}
+        <p class="ttx-small ttx-left" id="ttx-alpack">${esc(this.packNote())}</p>
         <p class="fsub">Fade in</p><div class="chips" data-g="fade">${[[0, 'Off'], [30, '30 sec'], [60, '1 min'], [120, '2 min']].map(([v, l]) => chip('fade', v, l, a.fade)).join('')}</div>
         <p class="fsub">Repeat</p><div class="chips" data-g="daily">${chip('daily', 1, 'Every day', a.daily ? 1 : 0)}${chip('daily', 0, 'Just once', a.daily ? 1 : 0)}</div>
         <div class="fbtns">${a.on ? '<button class="fb" data-a="ttxaloff">Turn off</button>' : '<button class="fb" data-a="sclose">Cancel</button>'}<button class="fb pri" data-a="ttxalsave">${a.on ? 'Update' : 'Set alarm'}</button></div>
         <button class="fb ttx-bedbtn" data-a="ttxbed">${I.moon}Bedside mode</button></div>`);
     },
+    packNote() { const n = APack.offlineAll().length; return n ? `✓ ${plural(Math.min(n, 99), 'song')} saved on this device — the alarm plays even without internet.` : 'A few alarm songs are saved on this device when you set it, so it plays even without internet.'; },
     pick(g, v) {
       if (!this.draft) return;
       this.draft[g] = g === 'fade' ? +v : g === 'daily' ? v === '1' : v;
@@ -9007,8 +9143,9 @@ Object.assign(Actions, {
     },
     async saveIt() {
       const v = String((byId('ttx-alt') || {}).value || '07:00').split(':'), h = +v[0] || 0, m = +v[1] || 0;
-      const a = S.alarm = { ...(this.draft || {}), h, m, on: true, snooze: 0 }; a.next = this.nextAt(h, m); save2(); closeSheet();
+      const a = S.alarm = { ...(this.draft || {}), h, m, on: true, snooze: 0 }; a.next = this.nextAt(h, m); a.label = alarmLabel(a.src || 'liked'); save2(); closeSheet();
       await this.schedule(true);
+      APack.fill(a.src || 'liked');   // save a few songs for offline, quietly in the background
       const mins = Math.round((a.next - Date.now()) / 60000), hh = Math.floor(mins / 60), mm = mins % 60;
       toast(`Alarm set for ${clockTime(a.next)} — in ${hh ? hh + ' h ' : ''}${mm} min ⏰`);
     },
@@ -9050,20 +9187,26 @@ Object.assign(Actions, {
       try { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); } catch (e) { }
       const fade = +a.fade || 0;
       if (fade && !IS_IOS) { Player.duckMul = 0.06; try { Player.applyVol(); } catch (e) { } }
-      const src = a.src || 'liked';
+      const src = a.src || 'liked', tok = this.tok = (this.tok || 0) + 1;
+      const offline = () => { const L = shuffleArr(APack.offlineAll()); if (L.length) { Player.playList(L, 0, 'Music Alarm'); return true; } Chime.start(); return false; };
       try {
-        if (src === 'liked' && (S.liked || []).filter(playable).length) Player.playList(shuffleArr(S.liked.filter(playable)), 0, 'Music Alarm');
+        if (!navigator.onLine) offline();
         else if (src === 'last' && Player.cur) { if (!curPlaying()) Player.toggle(); }
-        else await Stations.moodStart(src.startsWith('mood:') ? src.slice(5) : 'Feel good');
+        else if (/^mood:/.test(src)) await Stations.moodStart(src.slice(5));
+        else { const L = await alarmTracks(src); if (tok !== this.tok || !this.ringing) return; if (L.length) Player.playList(L, 0, 'Music Alarm'); else await Stations.moodStart('Feel good'); }
       } catch (e) { warn(e); }
-      setTimeout(() => { const el = byId('ttx-rsong'); if (el && Player.cur) el.textContent = `${Player.cur.title} · ${Player.cur.artist || ''}`; }, 3000);
+      // worst case: no internet or no source answers — switch to the saved songs, then to the chime
+      setTimeout(() => { if (tok === this.tok && this.ringing && !curPlaying()) { if (!offline()) { const el = byId('ttx-rsong'); if (el) el.textContent = 'No internet — playing the alarm chime'; } } }, 15000);
+      setTimeout(() => { if (tok === this.tok && this.ringing && Player.cur && !curPlaying() && APack.offlineAll().length && !Chime.t) Chime.start(); }, 30000);
+      const show = () => { const el = byId('ttx-rsong'); if (el && Player.cur && curPlaying()) el.textContent = `${Player.cur.title} · ${Player.cur.artist || ''}`; };
+      setTimeout(show, 3000); setTimeout(show, 17000);
       if (fade && !IS_IOS) {
         const t0 = Date.now(); clearInterval(this.fadeT);
         this.fadeT = setInterval(() => { const p = Math.min(1, (Date.now() - t0) / (fade * 1000)); Player.duckMul = 0.06 + 0.94 * p; try { Player.applyVol(); } catch (e) { } if (p >= 1) clearInterval(this.fadeT); }, 500);
       }
     },
-    endRing() { clearInterval(this.fadeT); Player.duckMul = 1; try { Player.applyVol(); } catch (e) { } this.ringing = false; closeOv('ttx-ring'); },
-    stop() { this.endRing(); toast('Have a great day ☀️'); },
+    endRing() { this.tok = (this.tok || 0) + 1; Chime.stop(); clearInterval(this.fadeT); Player.duckMul = 1; try { Player.applyVol(); } catch (e) { } this.ringing = false; closeOv('ttx-ring'); },
+    stop() { this.endRing(); toast('Have a great day ☀️'); if (S.alarm && S.alarm.on) setTimeout(() => APack.fill(S.alarm.src || 'liked'), 60e3); },
     snooze() { try { Player.userPause(); } catch (e) { } this.endRing(); const a = S.alarm || (S.alarm = { on: false }); a.on = true; a.snooze = Date.now() + 9 * 60e3; if (!a.next) a.next = this.nextAt(a.h || 7, a.m || 0); save2(); this.schedule(); toast('Snoozed — ringing again in 9 minutes 😴'); },
     bedside() {
       closeSheet();
@@ -9193,7 +9336,7 @@ Object.assign(Actions, {
       { label: 'Guess the Song', icon: 'game', fn: () => Game.start() },
       { label: 'Party Queue — friends add songs by QR', icon: 'qr', fn: () => PQ.hostSheet() },
       { label: Amb.count() ? `Background sounds · ${Amb.count()} on` : 'Background sounds', icon: 'leaf', fn: () => Amb.sheet() },
-      { label: S.alarm && S.alarm.on ? `Music alarm · ${clockTime(S.alarm.snooze || S.alarm.next)}` : 'Music alarm', icon: 'alarm', fn: () => Alarm.sheet() },
+      { label: S.alarm && S.alarm.on ? `Music alarm · ${clockTime(S.alarm.snooze || S.alarm.next)} · ${alarmLabel(S.alarm.src || 'liked')}` : 'Music alarm', icon: 'alarm', fn: () => Alarm.sheet() },
       { label: 'Bedside mode', icon: 'moon', fn: () => Alarm.bedside() },
       { label: Array.isArray(S.words) && S.words.length ? `My words · ${S.words.length}` : 'My words', icon: 'book', fn: () => Learn.myWords() },
       S.wxLoc && S.wxNow ? { label: `Weather mix · ${Wx.mood(S.wxNow).title}`, icon: 'cloud', fn: () => Wx.play() } : { label: 'Music for your weather', icon: 'cloud', fn: () => Wx.setup() },
@@ -9343,12 +9486,13 @@ Object.assign(Actions, {
     const a = S.alarm;
     if (a && a.on && !a.snooze && (!a.next || a.next < Date.now() - 30 * 60e3)) { if (a.daily) { a.next = Alarm.nextAt(a.h, a.m); save2(); } else if (a.next && a.next < Date.now() - 30 * 60e3) { a.on = false; save2(); } }
     Alarm.schedule();
+    if (S.alarm && S.alarm.on) setTimeout(() => APack.fill(S.alarm.src || 'liked'), 20000);
     setInterval(() => Alarm.check(), 10000); setTimeout(() => Alarm.check(), 1500);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) Alarm.check(); });
   };
 
   // for tests
-  if (window.__TT_TEST__) X._ = { Chorus, DJ, Ded, Day, Wx, PQ, Game, Learn, Amb, Alarm, Float, Pres, Motion, Scan, Lyrics, Together, openShared: () => openShared(), closeSheet: () => closeSheet() };
+  if (window.__TT_TEST__) X._ = { nav, cv: () => cv(), DB, Offline, APack, Chime, Chorus, DJ, Ded, Day, Wx, PQ, Game, Learn, Amb, Alarm, Float, Pres, Motion, Scan, Lyrics, Together, openShared: () => openShared(), closeSheet: () => closeSheet() };
 })();
 
 try { init(); }
