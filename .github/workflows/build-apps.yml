@@ -24,6 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check the files the Android app needs
+        run: |
+          missing=0
+          for f in capacitor.config.json build/android-res build/android-extra/java build/android-extra/res scripts/android-setup.js; do
+            if [ ! -e "$f" ]; then echo "::error::Missing '$f' in the repo — upload it again (see UPLOAD-GUIDE)."; missing=1; fi
+          done
+          exit $missing
       - uses: actions/setup-node@v4
         with:
           node-version: 22
