@@ -38,7 +38,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: npm install
+      - name: Install (retries if the network hiccups)
+        shell: bash
+        run: for i in 1 2 3; do npm install --no-audit --no-fund && exit 0; echo "::warning::npm install failed (try $i) — retrying"; sleep 20; done; exit 1
       - run: npm run android:prepare
       - run: npx cap add android
       - run: npm run android:setup
@@ -57,7 +59,7 @@ jobs:
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
             KEY_ALIAS="${KEY_ALIAS:-tunetune}"; export KEY_PASS="${KEY_PASS:-$KS_PASS}"
             printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon || { echo "::warning::Gradle failed once — retrying"; sleep 20; ./gradlew assembleRelease --no-daemon; }
             BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
             "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
             "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out ../TuneTune-Android.apk "$RUNNER_TEMP/aligned.apk"
@@ -66,7 +68,7 @@ jobs:
             echo "Signed with your private release key."
           else
             echo "::warning::Android signing secrets are not set up yet, so this APK is a TEST build that cannot update over other installs. Follow BUILD.md → Android signing key."
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon || { echo "::warning::Gradle failed once — retrying"; sleep 20; ./gradlew assembleDebug --no-daemon; }
             cp app/build/outputs/apk/debug/app-debug.apk ../TuneTune-Android.apk
           fi
       - uses: actions/upload-artifact@v4
@@ -91,10 +93,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Install (retries if the network hiccups)
+        shell: bash
+        run: for i in 1 2 3; do npm install --no-audit --no-fund && exit 0; echo "::warning::npm install failed (try $i) — retrying"; sleep 20; done; exit 1
+      # downloads and the Mac disk-image tool sometimes fail for a moment on GitHub's machines: try up to 3 times
+      - name: Build desktop app
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          for i in 1 2 3; do
+            npx electron-builder ${{ matrix.args }} --publish never && exit 0
+            echo "::warning::Desktop build failed (try $i) — retrying"; rm -rf dist; sleep 30
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: TuneTune-${{ runner.os }}
