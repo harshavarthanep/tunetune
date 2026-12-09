@@ -1,32 +1,8 @@
-TUNE TUNE — UPDATE 2 (version label stays v1.1)
+TUNE TUNE — UPDATE 3 (version label stays v1.1)
 
-WHY THE ANDROID BUILD FAILED
-Your repo is missing capacitor.config.json and the build folder (app icons, splash screens and the
-Android player/widget code). They're included here. The build now also checks for them first and
-tells you exactly which file is missing.
+Upload these 3 files (replace the old ones, same folders):
+  app.js
+  styles.css
+  .github/workflows/build-apps.yml
 
-1) UPLOAD these, keeping the same folders (Add file → Upload files → drag the folders in):
-   app.js                              (changed)
-   styles.css                          (changed)
-   .github/workflows/build-apps.yml    (changed)
-   capacitor.config.json               (missing in your repo — needed for Android)
-   build/android-res/...               (missing — Android icons & splash screens)
-   build/android-extra/...             (missing — Android lock-screen player, widget, audio focus)
-   desktop/icons/...                   (missing — play/pause/next buttons in the Windows taskbar)
-   README.md                           (missing — optional)
-   .nojekyll                           (missing — optional, makes GitHub Pages publish faster)
-
-2) DELETE from the repo:
-   tunetune-config1.json
-   UPLOAD-GUIDE.txt   (the old guide — it doesn't need to be in the repo)
-   (Never upload build/debug.keystore or your private key kit.)
-
-3) Check the 4 Android secrets exist: repo → Settings → Secrets and variables → Actions
-   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-   (values are in TuneTune-PRIVATE-signing-key.zip from last time). Without them the build still
-   finishes, but makes a test APK.
-
-4) BUILD: repo → Actions → Build apps → Run workflow.
-
-Tip: on a Mac, files starting with a dot are hidden in Finder. Press Cmd+Shift+. to show them,
-or drag the whole TuneTune-update-2 folder's contents into the GitHub upload page.
+Nothing else changed. Then: Actions -> Build apps -> Run workflow.

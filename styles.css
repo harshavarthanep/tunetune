@@ -2260,7 +2260,7 @@ body:has(.ttx-ov.open) #sheet.open{z-index:190}
 .ttx-ambv{flex:1;min-width:0;accent-color:var(--accent);opacity:.45}.ttx-ambr.on .ttx-ambv{opacity:1}
 /* alarm & bedside */
 .ttx-time{height:64px;font-size:34px;font-weight:700;text-align:center;letter-spacing:.02em}
-.ttx-bedbtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px}.ttx-bedbtn .ic{width:18px;height:18px}
+.ttx-bedbtn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:14px;flex:none!important;height:44px;min-height:44px}.ttx-bedbtn .ic{width:18px;height:18px}
 .ttx-ringv{z-index:180;background:radial-gradient(120% 80% at 50% 0%,#ff9f0a 0%,#ff375f 45%,#2a0b2e 100%);color:#fff;align-items:center;justify-content:center;text-align:center}
 .ttx-rclock{font-size:clamp(64px,22vw,140px);font-weight:800;letter-spacing:-.03em;line-height:1}
 .ttx-rhi{font-size:22px;font-weight:600;margin-top:10px}.ttx-rsong{opacity:.8;margin-top:8px;min-height:22px;padding:0 10px}

@@ -8914,46 +8914,28 @@ Object.assign(Actions, {
      ===================================================================== */
   const AMB = [['rain', 'Rain', '🌧️'], ['storm', 'Thunderstorm', '⛈️'], ['waves', 'Ocean waves', '🌊'], ['wind', 'Wind', '🍃'], ['fire', 'Fireplace', '🔥'], ['night', 'Night crickets', '🦗'], ['brown', 'Brown noise', '🟤'], ['white', 'White noise', '⚪']];
   const Amb = {
-    ctx: null, master: null, live: {}, bufs: {},
+    ctx: null, master: null, live: {}, dat: {}, bufs: {},
+    // iPhone & iPad play these through an audio element (the same way the music plays — works in Silent mode and
+    // when locked); other devices mix them with Web Audio. If a device can't play them at all, they're hidden there.
+    engine() { return IS_IOS || !(window.AudioContext || window.webkitAudioContext) ? 'el' : 'wa'; },
+    supported() { return !S.ambOff && (typeof Audio !== 'undefined') && !!(window.Blob && window.URL && URL.createObjectURL); },
     level(k) { const v = (S.ambLv || {})[k]; return v == null ? 0.5 : +v; },
+    gainOf(k, v) { return Math.min(1, (v == null ? this.level(k) : v) * (k === 'white' ? 0.5 : 1)); },
     ensure() {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return false;
-      // iPhone: "playback" keeps these sounds playing in Silent mode, like the music
-      try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { }
       if (!this.ctx || this.ctx.state === 'closed') {
         try { this.ctx = new C({ latencyHint: 'playback' }); } catch (e) { this.ctx = new C(); }
         this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(this.ctx.destination);
         this.ctx.onstatechange = () => this.ui();
         if (!this.wired) {
           this.wired = true;
-          // iPhone pauses web audio after calls, Siri or locking — pick it back up on the next touch or return
-          const wake = () => { if (this.count() && this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => { }); };
+          const wake = () => { if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed' && Object.values(this.live).some(L => L.wa)) this.ctx.resume().catch(() => { }); };
           document.addEventListener('touchend', wake, { passive: true }); document.addEventListener('click', wake, true);
           document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
         }
       }
       if (this.ctx.state !== 'running') { try { this.ctx.resume().catch(() => { }); } catch (e) { } }
-      // unlock: a silent blip inside the tap (older iPhones need this before any sound plays)
-      try { const b = this.ctx.createBuffer(1, 1, 22050), u = this.ctx.createBufferSource(); u.buffer = b; u.connect(this.ctx.destination); u.start(0); } catch (e) { }
       return true;
-    },
-    // if this device won't run web audio, play the same sound through a plain audio element instead
-    wav(buf) {
-      const ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
-      const W = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
-      W(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); W(8, 'WAVE'); W(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
-      out.setUint32(24, sr, true); out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); W(36, 'data'); out.setUint32(40, n * ch * 2, true);
-      const data = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
-      let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
-      return new Blob([out], { type: 'audio/wav' });
-    },
-    elFallback(k) {
-      const L = this.live[k]; if (!L || L.el || !this.ctx) return;
-      try {
-        const url = URL.createObjectURL(this.wav(this.make(k))), el = new Audio(url);
-        el.loop = true; el.volume = Math.min(1, this.level(k) * (k === 'white' ? 0.5 : 1)); el.setAttribute('playsinline', '');
-        el.play().then(() => { L.el = el; L.url = url; }).catch(() => { URL.revokeObjectURL(url); toast('Tap the sound again to start it'); });
-      } catch (e) { }
     },
     noise(n, kind) {
       const d = new Float32Array(n); let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
@@ -8973,9 +8955,10 @@ Object.assign(Actions, {
         for (let j = 0; j < len && at + j < d.length; j++) d[at + j] += a * (Math.random() * 2 - 1) * Math.exp(-j / dec); }
       return d;
     },
-    make(k) {
-      if (this.bufs[k]) return this.bufs[k];
-      const sr = this.ctx.sampleRate, secs = k === 'waves' ? 16 : k === 'storm' ? 24 : 10, n = Math.floor(sr * secs);
+    // the sound itself, as plain sample arrays (no audio system needed to make it)
+    data(k, sr) {
+      const key = k + '@' + sr; if (this.dat[key]) return this.dat[key];
+      const secs = k === 'waves' ? 16 : k === 'storm' ? 24 : 10, n = Math.floor(sr * secs);
       let d;
       if (k === 'white') d = this.noise(n, 'white');
       else if (k === 'brown') d = this.noise(n, 'brown');
@@ -8986,60 +8969,127 @@ Object.assign(Actions, {
         [0.22, 0.68].forEach((p, idx) => { const at = Math.floor(n * p), len = Math.floor(sr * (5 + idx * 2)), atk = sr * 0.35;
           for (let j = 0; j < len && at + j < n; j++) { const env = j < atk ? j / atk : Math.exp(-(j - atk) / (sr * 1.6)); d[at + j] += rum[at + j] * env * 7; } });
       } else if (k === 'waves') {
-        const br = this.noise(n, 'brown'), pk = this.noise(n, 'pink'); d = new Float32Array(n);
-        for (let i = 0; i < n; i++) { const ph = (i / n) * 2 * Math.PI * 2, e = 0.18 + 0.82 * Math.pow(Math.sin(ph / 2), 2), e2 = 0.05 + 0.6 * Math.pow(Math.max(0, Math.sin(ph / 2 - 0.35)), 4); d[i] = br[i] * e * 0.9 + pk[i] * e2 * 0.7; }
-        this.bufs[k] = this.toBuf([d], sr); return this.bufs[k];   // the swell repeats exactly, so it loops by itself
-      } else if (k === 'wind') d = this.noise(n, 'pink');
+        const br = this.noise(n, 'brown'), pk = this.lowpass(this.noise(n, 'pink'), sr, 2400); d = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const ph = (i / n) * 2 * Math.PI * 2, e = 0.18 + 0.82 * Math.pow(Math.sin(ph / 2), 2), e2 = 0.05 + 0.6 * Math.pow(Math.max(0, Math.sin(ph / 2 - 0.35)), 4); d[i] = br[i] * e * 0.9 + pk[i] * e2 * 0.9; }
+        return (this.dat[key] = [d]);   // the swell repeats exactly, so it loops by itself
+      } else if (k === 'wind') {
+        // gusts: a slowly moving filter over soft noise (baked in, so every device sounds the same)
+        const pk = this.noise(n, 'pink'); d = new Float32Array(n); let lp = 0, lp2 = 0;
+        for (let i = 0; i < n; i++) { const t = i / sr, fc = 520 + 360 * Math.sin(2 * Math.PI * t / secs) + 140 * Math.sin(2 * Math.PI * 3 * t / secs), a = 1 - Math.exp(-2 * Math.PI * fc / sr);
+          lp += a * (pk[i] - lp); lp2 += 0.02 * (lp - lp2); d[i] = (lp - lp2) * 2.4 * (0.6 + 0.4 * Math.sin(2 * Math.PI * 2 * t / secs + 1)); }
+      }
       else if (k === 'fire') { d = this.lowpass(this.noise(n, 'brown'), sr, 700); for (let i = 0; i < n; i++) d[i] *= 0.9; this.drops(d, sr, 7, 0.55, 0.6); this.drops(d, sr, 2, 0.8, 1.6); }
       else if (k === 'night') {
         d = this.noise(n, 'pink'); for (let i = 0; i < n; i++) d[i] *= 0.06;
         [[4400, 0], [5100, 0.37]].forEach(([hz, off]) => { for (let c = off; c < secs; c += 0.95 + Math.random() * 0.4) for (let p = 0; p < 3; p++) { const at = Math.floor((c + p * 0.06) * sr), len = Math.floor(sr * 0.028);
           for (let j = 0; j < len && at + j < n; j++) d[at + j] += Math.sin(2 * Math.PI * hz * j / sr) * Math.sin(Math.PI * j / len) * 0.09; } });
       }
-      // a tiny stereo spread so it sounds like a room, not a mono speaker
       const L = this.loopify(d, sr), R = new Float32Array(L.length), sh = Math.floor(sr * 0.011);
       for (let i = 0; i < L.length; i++) R[i] = L[(i + sh) % L.length];
-      this.bufs[k] = this.toBuf([L, R], sr); return this.bufs[k];
+      return (this.dat[key] = [L, R]);
     },
-    toBuf(chs, sr) { const b = this.ctx.createBuffer(chs.length, chs[0].length, sr); chs.forEach((c, i) => b.copyToChannel ? b.copyToChannel(c, i) : b.getChannelData(i).set(c)); return b; },
-    start(k) {
-      if (this.live[k] || !this.ensure()) return;
+    make(k) {
+      if (this.bufs[k]) return this.bufs[k];
+      const chs = this.data(k, this.ctx.sampleRate), b = this.ctx.createBuffer(chs.length, chs[0].length, this.ctx.sampleRate);
+      chs.forEach((c, i) => (b.copyToChannel ? b.copyToChannel(c, i) : b.getChannelData(i).set(c)));
+      return (this.bufs[k] = b);
+    },
+    wav(chs, sr, gain) {
+      const ch = chs.length, n = chs[0].length, out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+      const W = (o, str) => { for (let i = 0; i < str.length; i++) out.setUint8(o + i, str.charCodeAt(i)); };
+      W(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); W(8, 'WAVE'); W(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+      out.setUint32(24, sr, true); out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true); W(36, 'data'); out.setUint32(40, n * ch * 2, true);
+      let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, chs[c][i] * gain)); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+      return new Blob([out], { type: 'audio/wav' });
+    },
+    // audio-element version (iPhone/iPad, or any device where Web Audio stays silent). iPhone ignores element
+    // volume, so the volume is baked into the sound and re-made when you move the slider.
+    elPlay(k) {
+      const L = this.live[k]; if (!L) return Promise.resolve(false);
+      const url = URL.createObjectURL(this.wav(this.data(k, 32000), 32000, this.gainOf(k) * 0.9)), el = new Audio();
+      el.loop = true; el.preload = 'auto'; el.setAttribute('playsinline', ''); el.setAttribute('x-webkit-airplay', 'deny'); el.src = url;
+      try { el.volume = this.gainOf(k) > 0 ? 1 : 0; } catch (e) { }
+      const old = L.el, oldUrl = L.url;
+      return el.play().then(() => {
+        if (this.live[k] !== L) { el.pause(); URL.revokeObjectURL(url); return false; }
+        try { if (old) { el.currentTime = Math.min(old.currentTime || 0, (el.duration || 9) - 0.5); old.pause(); URL.revokeObjectURL(oldUrl); } } catch (e) { }
+        L.el = el; L.url = url; return true;
+      }).catch(() => { URL.revokeObjectURL(url); return false; });
+    },
+    waStart(k) {
       const c = this.ctx, src = c.createBufferSource(); src.buffer = this.make(k); src.loop = true;
       const g = c.createGain(); g.gain.value = 0; let tail = src;
       if (k === 'rain' || k === 'storm') { const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 250; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 8500; src.connect(hp); hp.connect(lp); tail = lp; }
-      if (k === 'waves') { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200; src.connect(lp); tail = lp; }
-      const nodes = [src];
-      if (k === 'wind') {
-        const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 650; bp.Q.value = 0.9; src.connect(bp); tail = bp;
-        const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 380; lfo.connect(lg); lg.connect(bp.frequency); lfo.start(); nodes.push(lfo);
-        const lfo2 = c.createOscillator(), lg2 = c.createGain(), amp = c.createGain(); amp.gain.value = 0.75; lfo2.frequency.value = 0.11; lg2.gain.value = 0.25; lfo2.connect(lg2); lg2.connect(amp.gain); lfo2.start(); nodes.push(lfo2); tail.connect(amp); tail = amp;
-      }
       tail.connect(g); g.connect(this.master);
       src.start(0, Math.random() * Math.max(0, src.buffer.duration - 1));
-      g.gain.setTargetAtTime(this.level(k) * (k === 'white' ? 0.5 : 1), c.currentTime, 0.6);
-      this.live[k] = { g, nodes };
-      // still not running a moment later (some iPhones) → use the audio-element version, as long as no song is playing
-      setTimeout(() => { if (this.live[k] && this.ctx && this.ctx.state !== 'running') { this.ctx.resume().catch(() => { }); setTimeout(() => { if (this.live[k] && this.ctx.state !== 'running') { if (!curPlaying()) this.elFallback(k); else toast('Background sounds are waiting — pause the music for a second, then try again'); } }, 500); } }, 700);
+      g.gain.setTargetAtTime(this.gainOf(k), c.currentTime, 0.6);
+      return { g, nodes: [src], wa: true };
     },
-    stop(k) {
+    start(k) {
+      if (this.live[k] || !this.supported()) return;
+      const musicWas = curPlaying();
+      if (this.engine() === 'el') {
+        const L = this.live[k] = { el: null }; this.ui();
+        this.elPlay(k).then(ok => { if (!ok && this.live[k] === L) { delete this.live[k]; this.ui(); toast('Couldn’t start that sound — tap it again'); } else this.check(k, musicWas); });
+        return;
+      }
+      if (!this.ensure()) return;
+      // the tap unlocks audio on browsers that need it
+      try { const b = this.ctx.createBuffer(1, 1, 22050), u = this.ctx.createBufferSource(); u.buffer = b; u.connect(this.ctx.destination); u.start(0); } catch (e) { }
+      this.live[k] = this.waStart(k);
+      this.check(k, musicWas);
+    },
+    // worst-case checks: if a device won't play these, or stops the music to play them, switch them off there
+    check(k, musicWas) {
+      const L = this.live[k], P0 = Player.el; let clash = false;
+      const onPause = () => { clash = true; };
+      if (musicWas && P0) P0.addEventListener('pause', onPause, { once: true });
+      const t0 = L && L.el ? L.el.currentTime : (this.ctx ? this.ctx.currentTime : 0);
+      setTimeout(async () => {
+        if (P0) P0.removeEventListener('pause', onPause);
+        const cur = this.live[k]; if (!cur) return;
+        if (clash && Player.cur && !curPlaying()) {
+          this.stopAll(); try { Player.remotePlay(); } catch (e) { }
+          S.ambOff = 1; save2(); this.ui(); closeSheet();
+          return toast('This device can’t play background sounds together with music, so they’re turned off here');
+        }
+        if (cur.wa) {
+          const running = this.ctx && this.ctx.state === 'running' && this.ctx.currentTime > t0 + 0.3;
+          if (!running) {   // Web Audio is stuck: try the audio-element version
+            this.stop(k, true); const L2 = this.live[k] = { el: null };
+            const ok = await this.elPlay(k);
+            if (!ok && this.live[k] === L2) { delete this.live[k]; this.ui(); if (!Object.keys(this.live).length) { S.ambOff = 1; save2(); closeSheet(); toast('Background sounds can’t play on this device, so they’re turned off here'); } }
+          }
+        } else if (cur.el && cur.el.paused) {
+          delete this.live[k]; this.ui(); toast('That sound was stopped by your device — tap it again');
+        }
+      }, 1800);
+    },
+    stop(k, quiet) {
       const L = this.live[k]; if (!L) return; delete this.live[k];
-      if (L.el) { try { L.el.pause(); L.el.removeAttribute('src'); URL.revokeObjectURL(L.url); } catch (e) { } }
-      try { L.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); } catch (e) { }
-      setTimeout(() => { L.nodes.forEach(n => { try { n.stop(); } catch (e) { } }); try { L.g.disconnect(); } catch (e) { } }, 1400);
+      if (L.el) { try { L.el.pause(); L.el.removeAttribute('src'); L.el.load(); URL.revokeObjectURL(L.url); } catch (e) { } }
+      if (L.wa) {
+        try { L.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); } catch (e) { }
+        setTimeout(() => { L.nodes.forEach(n => { try { n.stop(); } catch (e) { } }); try { L.g.disconnect(); } catch (e) { } }, quiet ? 0 : 1400);
+      }
     },
     stopAll() { Object.keys(this.live).forEach(k => this.stop(k)); this.ui(); },
     toggle(k) { if (this.live[k]) this.stop(k); else this.start(k); buzz(); this.ui(); },
-    setLevel(k, v) { S.ambLv = S.ambLv || {}; S.ambLv[k] = v; save2(); const L = this.live[k]; if (L) { try { L.g.gain.setTargetAtTime(v * (k === 'white' ? 0.5 : 1), this.ctx.currentTime, 0.1); } catch (e) { } if (L.el) L.el.volume = Math.min(1, v * (k === 'white' ? 0.5 : 1)); } },
+    setLevel(k, v) {
+      S.ambLv = S.ambLv || {}; S.ambLv[k] = v; save2(); const L = this.live[k]; if (!L) return;
+      if (L.wa) { try { L.g.gain.setTargetAtTime(this.gainOf(k, v), this.ctx.currentTime, 0.1); } catch (e) { } }
+      else if (L.el) { clearTimeout(L.vt); L.vt = setTimeout(() => this.elPlay(k), 260); }
+    },
     count() { return Object.keys(this.live).length; },
     sheet() {
-      openSheet(`<div class="sg form ttx-amb ttx-form"><b class="ft">Background sounds</b><p class="fsub">Mix gentle sounds under your music — or play them on their own for sleep and focus. Made on your device, no data used.${IS_IOS && !navigator.audioSession ? ' No sound? Turn off Silent mode on your iPhone.' : ''}</p>
+      if (!this.supported()) return toast('Background sounds aren’t available on this device');
+      openSheet(`<div class="sg form ttx-amb ttx-form"><b class="ft">Background sounds</b><p class="fsub">Mix gentle sounds under your music — or play them on their own for sleep and focus. Made on your device, no data used.</p>
         <div class="ttx-ambl">${AMB.map(([k, l, e]) => `<div class="ttx-ambr" data-k="${k}"><button class="ttx-ambb" data-a="ttxambt" data-k="${k}" aria-pressed="false"><span class="ttx-e">${e}</span><span>${l}</span></button><input type="range" class="ttx-ambv" data-k="${k}" min="0" max="100" value="${Math.round(this.level(k) * 100)}" aria-label="${l} volume"></div>`).join('')}</div>
         <div class="fbtns"><button class="fb" data-a="ttxambstop">Stop all</button><button class="fb pri" data-a="sclose">Done</button></div></div>`);
       this.ui();
     },
-    ui() { document.querySelectorAll('.ttx-ambr').forEach(r => { const onv = !!this.live[r.dataset.k]; r.classList.toggle('on', onv); const b = r.querySelector('.ttx-ambb'); if (b) b.setAttribute('aria-pressed', onv); }); const p = byId('ttx-ambpill'); if (p) p.hidden = !this.count(); },
+    ui() { document.querySelectorAll('.ttx-ambr').forEach(r => { const onv = !!this.live[r.dataset.k]; r.classList.toggle('on', onv); const b = r.querySelector('.ttx-ambb'); if (b) b.setAttribute('aria-pressed', onv); }); },
   };
-
   /* =====================================================================
      Music alarm & Bedside mode
      ===================================================================== */
@@ -9100,16 +9150,19 @@ Object.assign(Actions, {
   };
   /* last resort: a gentle chime made on the device, so the alarm is never silent */
   const Chime = {
-    t: null,
+    el: null, url: '', t: null,
+    // a soft four-note bell, made on the device and played like music (works everywhere, also with no internet)
     start() {
-      if (!Amb.ensure()) return; const c = Amb.ctx; this.stop();
-      const notes = [659.25, 783.99, 987.77, 1318.5], ring = () => {
-        notes.forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), at = c.currentTime + i * 0.28; o.type = 'sine'; o.frequency.value = f;
-          g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.28, at + 0.02); g.gain.exponentialRampToValueAtTime(0.001, at + 1.6); o.connect(g); g.connect(Amb.master); o.start(at); o.stop(at + 1.7); });
-      };
-      ring(); this.t = setInterval(ring, 3200);
+      this.stop();
+      try {
+        const sr = 32000, n = Math.floor(sr * 3.2), d = new Float32Array(n), notes = [659.25, 783.99, 987.77, 1318.5];
+        notes.forEach((f, k) => { const at = Math.floor(k * 0.28 * sr); for (let i = 0; at + i < n; i++) { const t = i / sr; d[at + i] += Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 2.6) * Math.min(1, t * 80) * 0.24; } });
+        this.url = URL.createObjectURL(Amb.wav([d, d], sr, 1)); const el = this.el = new Audio(this.url); el.loop = true; el.setAttribute('playsinline', '');
+        el.play().catch(() => { });
+      } catch (e) { }
+      this.t = 1;
     },
-    stop() { clearInterval(this.t); this.t = null; },
+    stop() { if (this.el) { try { this.el.pause(); this.el.removeAttribute('src'); URL.revokeObjectURL(this.url); } catch (e) { } } this.el = null; this.t = null; },
   };
   const Alarm = {
     ringing: false, fadeT: null,
@@ -9132,8 +9185,8 @@ Object.assign(Actions, {
         <p class="ttx-small ttx-left" id="ttx-alpack">${esc(this.packNote())}</p>
         <p class="fsub">Fade in</p><div class="chips" data-g="fade">${[[0, 'Off'], [30, '30 sec'], [60, '1 min'], [120, '2 min']].map(([v, l]) => chip('fade', v, l, a.fade)).join('')}</div>
         <p class="fsub">Repeat</p><div class="chips" data-g="daily">${chip('daily', 1, 'Every day', a.daily ? 1 : 0)}${chip('daily', 0, 'Just once', a.daily ? 1 : 0)}</div>
-        <div class="fbtns">${a.on ? '<button class="fb" data-a="ttxaloff">Turn off</button>' : '<button class="fb" data-a="sclose">Cancel</button>'}<button class="fb pri" data-a="ttxalsave">${a.on ? 'Update' : 'Set alarm'}</button></div>
-        <button class="fb ttx-bedbtn" data-a="ttxbed">${I.moon}Bedside mode</button></div>`);
+        <button class="fb ttx-bedbtn" data-a="ttxbed">${I.moon}Bedside mode</button>
+        <div class="fbtns">${a.on ? '<button class="fb" data-a="ttxaloff">Turn off</button>' : '<button class="fb" data-a="sclose">Cancel</button>'}<button class="fb pri" data-a="ttxalsave">${a.on ? 'Update' : 'Set alarm'}</button></div></div>`);
     },
     packNote() { const n = APack.offlineAll().length; return n ? `✓ ${plural(Math.min(n, 99), 'song')} saved on this device — the alarm plays even without internet.` : 'A few alarm songs are saved on this device when you set it, so it plays even without internet.'; },
     pick(g, v) {
@@ -9217,7 +9270,7 @@ Object.assign(Actions, {
         o.querySelector('.ttx-bnext').textContent = when ? `⏰ Alarm at ${clockTime(when)}` : 'No alarm set';
       };
       overlay('ttx-bed', 'ttx-bedv', `<div class="ttx-bclock"></div><div class="ttx-bnext"></div>
-        <div class="ttx-bbtns"><button class="pill" data-a="ttxambsheet">${I.leaf}Sounds</button><button class="pill" data-a="ttxalarm">${I.alarm}Alarm</button><button class="pill" data-a="ttxbedclose">${I.x}Close</button></div>
+        <div class="ttx-bbtns">${Amb.supported() ? `<button class="pill" data-a="ttxambsheet">${I.leaf}Sounds</button>` : ''}<button class="pill" data-a="ttxalarm">${I.alarm}Alarm</button><button class="pill" data-a="ttxbedclose">${I.x}Close</button></div>
         <p class="ttx-small">Keep your phone plugged in. The screen stays on and dims.</p>`);
       tick(); clearInterval(this.bedT); this.bedT = setInterval(tick, 5000);
       try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { this.lock = l; }).catch(() => { }); } catch (e) { }
@@ -9229,22 +9282,57 @@ Object.assign(Actions, {
      Floating lyrics (desktop) and Discord status (desktop)
      ===================================================================== */
   const Float = {
-    last: '', lyr: null, lyrId: '',
-    ok() { return !!(window.ttDesktop && window.ttDesktop.lyricsWin); },
+    last: '', lyr: null, lyrId: '', pip: null,
+    app() { return !!(window.ttDesktop && window.ttDesktop.lyricsWin); },
+    // the website on a computer: Chrome / Edge can float a small window over other apps (Picture-in-Picture)
+    web() { return !this.app() && 'documentPictureInPicture' in window && !!window.isSecureContext && !(IS_IOS || IS_ANDROID || IS_CAP); },
+    ok() { return this.app() || this.web(); },
+    isOn() { return this.app() ? on('floatLyr', false) : !!this.pip; },
     async set(v) {
-      if (!this.ok()) return;
-      st().floatLyr = !!v; save2();
-      try { await window.ttDesktop.lyricsWin(!!v); } catch (e) { }
+      if (!this.ok()) return toast('Floating lyrics work in the desktop app, or in Chrome / Edge on a computer');
+      if (this.app()) { st().floatLyr = !!v; save2(); try { await window.ttDesktop.lyricsWin(!!v); } catch (e) { } }
+      else if (v) { if (!(await this.openPip())) return; }
+      else this.closePip();
       this.last = ''; if (v) this.tick(Player.cur, +Player.pos() || 0);
       toast(v ? 'Floating lyrics on — drag the window anywhere' : 'Floating lyrics off');
       try { if (npOpen) renderLyrics(); } catch (e) { }
+    },
+    async openPip() {
+      if (this.pip) { try { this.pip.focus(); } catch (e) { } return true; }
+      let w; try { w = await window.documentPictureInPicture.requestWindow({ width: 560, height: 160 }); } catch (e) { toast('Your browser didn’t allow the floating window — try the button again'); return false; }
+      this.pip = w; const d = w.document;
+      d.title = 'Tune Tune lyrics';
+      const css = d.createElement('style');
+      css.textContent = `html,body{margin:0;height:100%;background:#141418;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif;overflow:hidden}
+        .box{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:10px 52px;box-sizing:border-box}
+        .now{font-size:clamp(18px,20vh,44px);font-weight:700;line-height:1.25}.now.in{animation:up .32s ease}.next{margin-top:6px;font-size:clamp(12px,11vh,22px);opacity:.55}
+        .meta{position:absolute;left:0;right:0;bottom:6px;font-size:11px;opacity:.5;text-align:center}
+        .side{position:absolute;left:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;opacity:.25;transition:opacity .2s}
+        body:hover .side{opacity:.9}
+        button{width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:14px;cursor:pointer}button:hover{background:rgba(255,255,255,.3)}
+        @keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}`;
+      d.head.appendChild(css);
+      d.body.innerHTML = '<div class="box"><div class="now" id="now">♪</div><div class="next" id="next"></div><div class="meta" id="meta"></div></div><div class="side"><button id="p" title="Previous">⏮</button><button id="t" title="Play / Pause">⏯</button><button id="n" title="Next">⏭</button></div>';
+      d.getElementById('p').onclick = () => { try { Player.prev(); } catch (e) { } };
+      d.getElementById('t').onclick = () => { try { Player.toggle(); } catch (e) { } };
+      d.getElementById('n').onclick = () => { try { Player.next(); } catch (e) { } };
+      w.addEventListener('pagehide', () => { this.pip = null; this.last = ''; try { if (npOpen) renderLyrics(); } catch (e) { } });
+      return true;
+    },
+    closePip() { if (this.pip) { try { this.pip.close(); } catch (e) { } } this.pip = null; },
+    show(d) {
+      if (this.app()) { try { window.ttDesktop.lyric(d); } catch (e) { } return; }
+      const w = this.pip; if (!w) return; const doc = w.document, now = doc.getElementById('now'); if (!now) return;
+      if (now.textContent !== d.line) { now.classList.remove('in'); void now.offsetWidth; now.textContent = d.line; now.classList.add('in'); }
+      doc.getElementById('next').textContent = d.next || '';
+      doc.getElementById('meta').textContent = d.title ? d.title + (d.artist ? ' · ' + d.artist : '') : '';
     },
     async load(t) {
       if (this.lyrId === t.id) return; this.lyrId = t.id; this.lyr = null;
       try { const r = await Lyrics.get(t); if (this.lyrId === t.id) this.lyr = r; } catch (e) { }
     },
     tick(t, cur) {
-      if (!t || !this.ok() || !on('floatLyr', false)) return;
+      if (!t || !this.ok() || !this.isOn()) return;
       if (this.lyrId !== t.id) this.load(t);
       const r = this.lyr; let line = '', next = '';
       if (t.live) line = '📻 ' + t.title;
@@ -9253,7 +9341,7 @@ Object.assign(Actions, {
       else line = '♪ ' + t.title;
       const d = { line, next, title: t.title, artist: t.artist || '' }, key = JSON.stringify(d);
       if (key === this.last) return; this.last = key;
-      try { window.ttDesktop.lyric(d); } catch (e) { }
+      this.show(d);
     },
   };
   const Pres = {
@@ -9335,12 +9423,12 @@ Object.assign(Actions, {
     actionSheet({ head: textHead('Fun & Tools', 'Extras that make Tune Tune yours'), acts: [
       { label: 'Guess the Song', icon: 'game', fn: () => Game.start() },
       { label: 'Party Queue — friends add songs by QR', icon: 'qr', fn: () => PQ.hostSheet() },
-      { label: Amb.count() ? `Background sounds · ${Amb.count()} on` : 'Background sounds', icon: 'leaf', fn: () => Amb.sheet() },
+      Amb.supported() && { label: Amb.count() ? `Background sounds · ${Amb.count()} on` : 'Background sounds', icon: 'leaf', fn: () => Amb.sheet() },
       { label: S.alarm && S.alarm.on ? `Music alarm · ${clockTime(S.alarm.snooze || S.alarm.next)} · ${alarmLabel(S.alarm.src || 'liked')}` : 'Music alarm', icon: 'alarm', fn: () => Alarm.sheet() },
       { label: 'Bedside mode', icon: 'moon', fn: () => Alarm.bedside() },
       { label: Array.isArray(S.words) && S.words.length ? `My words · ${S.words.length}` : 'My words', icon: 'book', fn: () => Learn.myWords() },
       S.wxLoc && S.wxNow ? { label: `Weather mix · ${Wx.mood(S.wxNow).title}`, icon: 'cloud', fn: () => Wx.play() } : { label: 'Music for your weather', icon: 'cloud', fn: () => Wx.setup() },
-      Float.ok() && { label: on('floatLyr', false) ? 'Floating lyrics: On — turn off' : 'Floating lyrics', icon: 'pip', fn: () => Float.set(!on('floatLyr', false)) },
+      Float.ok() && { label: Float.isOn() ? 'Floating lyrics: On — turn off' : 'Floating lyrics', icon: 'pip', fn: () => Float.set(!Float.isOn()) },
     ] });
   };
 
@@ -9353,8 +9441,8 @@ Object.assign(Actions, {
       if (!/^english$/i.test(String(t.lang || '').trim())) out.push({ label: 'Learn the Words', icon: 'book', fn: () => Learn.open() });
     }
     if (song && t.source !== 'local') out.push({ label: 'Dedicate this Song', icon: 'mail', fn: () => Ded.sheet(t) });
-    if (meta.np) out.push({ label: Amb.count() ? `Background Sounds · ${Amb.count()} on` : 'Background Sounds', icon: 'leaf', fn: () => Amb.sheet() });
-    if (meta.np && song && Float.ok()) out.push({ label: on('floatLyr', false) ? 'Floating Lyrics: On — turn off' : 'Floating Lyrics', icon: 'pip', fn: () => Float.set(!on('floatLyr', false)) });
+    if (meta.np && Amb.supported()) out.push({ label: Amb.count() ? `Background Sounds · ${Amb.count()} on` : 'Background Sounds', icon: 'leaf', fn: () => Amb.sheet() });
+    if (meta.np && song && Float.ok()) out.push({ label: Float.isOn() ? 'Floating Lyrics: On — turn off' : 'Floating Lyrics', icon: 'pip', fn: () => Float.set(!Float.isOn()) });
     return out;
   };
 
@@ -9363,7 +9451,7 @@ Object.assign(Actions, {
     let h = '';
     if (on('chorusBtn', true) && r.synced && Chorus.find(r.synced)) h += `<button class="lyb" data-a="ttxchorus" aria-label="Jump to the chorus">${I.chorus}<span>Chorus</span></button>`;
     const code = Learn.codeOf(r, t); if (on('learnBtn', true) && code && code !== 'en') h += `<button class="lyb" data-a="ttxlearn" aria-label="Learn the words">${I.book}<span>Learn</span></button>`;
-    if (Float.ok() && r.synced && r.synced.length) h += `<button class="lyb ${on('floatLyr', false) ? 'on' : ''}" data-a="ttxfloat" aria-label="Floating lyrics">${I.pip}<span>Float</span></button>`;
+    if (Float.ok() && r.synced && r.synced.length) h += `<button class="lyb ${Float.isOn() ? 'on' : ''}" data-a="ttxfloat" aria-label="Floating lyrics">${I.pip}<span>Float</span></button>`;
     return h;
   };
 
@@ -9384,7 +9472,8 @@ Object.assign(Actions, {
     return ['extras', 'Extras & Fun', 'sparkle', '#ff9f0a', '', () => sGrp('Fun & tools',
       sLi({ icon: 'game', color: '#ff9f0a', label: 'Guess the Song', hint: 'A quick quiz made from your own music', a: 'ttxgame', chev: true }) +
       sLi({ icon: 'qr', color: '#bf5af2', label: 'Party Queue', hint: 'Friends add songs from their phones by QR — no server', a: 'ttxpq', chev: true }) +
-      sLi({ icon: 'leaf', color: '#30d158', label: 'Background sounds', hint: 'Rain, waves, fire and more under your music', value: Amb.count() ? `${Amb.count()} on` : undefined, a: 'ttxambsheet', chev: true }) +
+      (Amb.supported() ? sLi({ icon: 'leaf', color: '#30d158', label: 'Background sounds', hint: 'Rain, waves, fire and more under your music', value: Amb.count() ? `${Amb.count()} on` : undefined, a: 'ttxambsheet', chev: true }) : '') +
+      (S.ambOff ? sLi({ icon: 'leaf', color: '#8e8e93', label: 'Background sounds are off on this device', hint: 'They couldn’t play here last time — tap to try again', a: 'ttxambretry', chev: true }) : '') +
       sLi({ icon: 'alarm', color: '#ff453a', label: 'Music alarm', value: a && a.on ? clockTime(a.snooze || a.next) : 'Off', a: 'ttxalarm', chev: true }) +
       sLi({ icon: 'moon', color: '#5e5ce6', label: 'Bedside mode', hint: 'A calm clock that keeps the screen on overnight', a: 'ttxbed', chev: true }) +
       sLi({ icon: 'book', color: '#0a84ff', label: 'My words', value: Array.isArray(S.words) && S.words.length ? String(S.words.length) : 'None', a: 'ttxwords', chev: true }))
@@ -9398,7 +9487,8 @@ Object.assign(Actions, {
         sLi({ icon: 'cal', color: '#ff9f0a', label: 'On this day', hint: 'What you were playing a year, a month or a week ago', ctl: sSw('onThisDay', on('onThisDay', true)) }))
       + (touch ? sGrp('Gestures', sLi({ icon: 'shake', color: '#ff9f0a', label: 'Shake to shuffle', hint: 'Shake your phone firmly to shuffle and skip', ctl: sSw('shakeShuffle', on('shakeShuffle', false)) }) +
         sLi({ icon: 'phone', color: '#8e8e93', label: 'Flip to pause', hint: 'Put your phone face down to pause; pick it up to continue', ctl: sSw('flipPause', on('flipPause', false)) }), 'Gestures work while Tune Tune is on screen.') : '')
-      + (Float.ok() || Pres.ok ? sGrp('Desktop', (Float.ok() ? sLi({ icon: 'pip', color: '#bf5af2', label: 'Floating lyrics', hint: 'A small always-on-top window with the line being sung', ctl: sSw('floatLyr', on('floatLyr', false)) }) : '') +
+      + (Float.ok() || Pres.ok ? sGrp('Desktop', (Float.app() ? sLi({ icon: 'pip', color: '#bf5af2', label: 'Floating lyrics', hint: 'A small always-on-top window with the line being sung', ctl: sSw('floatLyr', on('floatLyr', false)) })
+          : Float.web() ? sLi({ icon: 'pip', color: '#bf5af2', label: Float.isOn() ? 'Close floating lyrics' : 'Open floating lyrics', hint: 'A small window that stays on top of your other apps, with the line being sung', a: 'ttxfloat', chev: true }) : '') +
         (Pres.ok ? sLi({ icon: 'user', color: '#5865f2', label: 'Show in Discord status', hint: '“Listening to …” on your Discord profile (Discord must be open)', ctl: sSw('discord', on('discord', false)) }) : '')) : '')];
   };
 
@@ -9438,7 +9528,7 @@ Object.assign(Actions, {
   const ACTIONS = {
     ttxhub() { X.hub(); },
     ttxgame() { Game.start(); }, ttxpq() { PQ.hostSheet(); },
-    ttxambsheet() { Amb.sheet(); }, ttxambt(el, d) { Amb.toggle(d.k); }, ttxambstop() { Amb.stopAll(); },
+    ttxambsheet() { Amb.sheet(); }, ttxambretry() { delete S.ambOff; save2(); softRender(); Amb.sheet(); }, ttxambt(el, d) { Amb.toggle(d.k); }, ttxambstop() { Amb.stopAll(); },
     ttxalarm() { Alarm.sheet(); }, ttxalpick(el, d) { Alarm.pick(d.g, d.v); }, ttxalsave() { Alarm.saveIt(); }, ttxaloff() { Alarm.off(); },
     ttxalstop() { Alarm.stop(); }, ttxsnooze() { Alarm.snooze(); }, ttxbed() { Alarm.bedside(); }, ttxbedclose() { Alarm.bedClose(); },
     ttxwords() { Learn.myWords(); }, ttxwordsclose() { closeOv('ttx-words'); }, ttxwordslist() { Learn.list(); },
@@ -9446,7 +9536,7 @@ Object.assign(Actions, {
     ttxchorus() { Chorus.jump(); }, ttxlearn() { Learn.open(); }, ttxlearnclose() { closeOv('ttx-learn'); },
     ttxword(el, d) { Learn.word(d.w, d.k); }, ttxline(el, d) { Learn.line(d.k); }, ttxsay(el, d) { Learn.say(d.w); }, ttxsave(el, d) { Learn.saveWord(d.w, d.k); },
     ttxwclose() { const c = byId('ttx-wcard'); if (c) c.hidden = true; },
-    ttxfloat() { Float.set(!on('floatLyr', false)); },
+    ttxfloat() { Float.set(!Float.isOn()); },
     ttxwx() { Wx.setup(); }, ttxwxplay() { Wx.play(); }, ttxwxhide() { st().wxHome = false; save2(); softRender(); toast('Hidden — turn it on in Settings → Extras & Fun'); },
     ttxdedat(el, d) { Ded.pick = +d.v; document.querySelectorAll('#ttx-dat .chip').forEach(c => c.classList.toggle('on', c === el)); },
     ttxdedgo() { Ded.create(); }, ttxdedclose() { closeOv('ttx-dedv'); }, ttxdedplay() { Ded.play(); },
@@ -9481,7 +9571,7 @@ Object.assign(Actions, {
     const D = window.ttDesktop;
     if (D && D.onAlarm) D.onAlarm(() => Alarm.ring());
     if (D && D.onLyricsClosed) D.onLyricsClosed(() => { if (on('floatLyr', false)) { st().floatLyr = false; save2(); try { if (npOpen) renderLyrics(); } catch (e) { } } });
-    if (Float.ok() && on('floatLyr', false)) setTimeout(() => { try { D.lyricsWin(true); } catch (e) { } }, 2500);
+    if (Float.app() && on('floatLyr', false)) setTimeout(() => { try { D.lyricsWin(true); } catch (e) { } }, 2500);
     // alarm: keep the schedule fresh, ring when due while the app is open
     const a = S.alarm;
     if (a && a.on && !a.snooze && (!a.next || a.next < Date.now() - 30 * 60e3)) { if (a.daily) { a.next = Alarm.nextAt(a.h, a.m); save2(); } else if (a.next && a.next < Date.now() - 30 * 60e3) { a.on = false; save2(); } }
